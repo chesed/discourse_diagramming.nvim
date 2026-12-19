@@ -33,15 +33,15 @@
 - [x] `util/preview.lua` — reusable non-modifiable scratch float/split preview buffer manager.
 
 ### 1.2 `ss` Config & Parser (`lua/discourse/ss/config.lua`, `lua/discourse/ss/parser.lua`)
-- [ ] Default `mode = "simple"` and full default `relationships` registry (`HEAD`, `Series`, `Ground`, `Inference`, `Means`, `Purpose`, `Explanation`, `Restatement`, `Concession`, `Contraexpectation`) with `tag`, `category`, `desc`, and optional LaTeX overrides.
-- [ ] Stack-based indentation AST builder supporting:
-  - [ ] Normalized whitespace (spaces and expanded tabs).
-  - [ ] Empty grouping/container nodes (e.g., `[Explanation]` with no inline text).
-  - [ ] Coordinate / multinuclear siblings at the same indent level (e.g., repeated `[Series]`).
-  - [ ] Multi-root blocks (multiple `[HEAD]` nodes).
-  - [ ] Auto-assigned hierarchical proposition IDs (`1a`, `1b`, `2a`, …) with optional manual ID override.
-  - [ ] Source line mapping preserved on every node.
-- [ ] Unit tests in `tests/ss_parser_spec.lua` covering `examples/col1_15-20.ss` and edge cases.
+- [x] Default `mode = "simple"` and full default `relationships` registry (`HEAD`, `Series`, `Ground`, `Inference`, `Means`, `Purpose`, `Explanation`, `Restatement`, `Concession`, `Contraexpectation`) with `tag`, `category`, `desc`, and optional LaTeX overrides.
+- [x] Stack-based indentation AST builder supporting:
+  - [x] Normalized whitespace (spaces and expanded tabs).
+  - [x] Empty grouping/container nodes (e.g., `[Explanation]` with no inline text) — represented as a node with `text == ""`; renderers detect grouping nodes structurally.
+  - [x] Coordinate / multinuclear siblings at the same indent level (e.g., repeated `[Series]`).
+  - [x] Multi-root blocks (multiple `[HEAD]` nodes).
+  - [x] Auto-assigned hierarchical proposition IDs (`1a`, `1b`, `2a`, …) with optional manual ID override — manual syntax `[TAG:ID]` (part after first colon inside brackets; documented in `parser.lua` header).
+  - [x] Source line mapping preserved on every node (`line_index`, 1:1 with input incl. blanks).
+- [x] Unit tests in `tests/ss_parser_spec.lua` covering `examples/col1_15-20.ss` and edge cases (54 checks, run: `nvim --headless -u NONE -i NONE -c 'luafile tests/ss_parser_spec.lua'`).
 
 ### 1.3 Three Renderers (`lua/discourse/ss/render/`)
 Each renderer exposes `render_unicode(ast, opts)` (`string[]`) and `render_latex(ast, opts)` (`string`).

@@ -11,6 +11,14 @@ local M = {}
 ---@param opts table|nil see README.md for the schema
 function M.setup(opts)
   config.setup(opts)
+
+  -- Forward the ss relationship taxonomy to the ss module registry
+  -- (merge-by-tag). The ss module itself is only loaded when the user
+  -- supplies ss options, keeping startup cheap for phrase-only users.
+  local ss_opts = opts and opts.ss
+  if ss_opts and ss_opts.relationships then
+    require("discourse.ss.config").merge_relationships(ss_opts.relationships)
+  end
 end
 
 --- Currently resolved options (whole table, or one section by name).
