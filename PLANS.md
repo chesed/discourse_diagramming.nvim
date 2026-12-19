@@ -1,0 +1,98 @@
+# PLANS.md — `discourse_diagramming.nvim`
+
+## Goal Order
+1. **Consolidate** the repository into one unified Neovim plugin (`lua/discourse/`).
+2. **Ship `ss` feature-complete first** — every requirement from [ssa-neovim-plugin-spec.md](ssa-neovim-plugin-spec.md) (implemented under `ss` naming) working, documented, and tested.
+3. **Stabilize `phrase`** — migrate and fix backlog items from `phrase-nvim/nextsteps.md`.
+4. **Add future diagram modules** as siblings under `lua/discourse/<module>/`.
+
+---
+
+## Step 0: Repository Consolidation (after root `git init`)
+- [x] Add `.gitignore` (`*.aux`, `*.log`, `*.pdf`, `*.swp`, `.swap/`, `bracketing_output.*`).
+- [x] Remove stale `.swap/` folders and untracked `semantic/bracketing_output.*` build artifacts.
+- [x] Move files into the unified layout:
+  - [x] `semantic/example.bracketing` → `examples/col1_15-20.ss`
+  - [x] `semantic/lua/bracketing/*` → migrate into `lua/discourse/ss/`
+  - [x] `phrase-nvim/lua/phrase-nvim/*` → `lua/discourse/phrase/`
+  - [x] Move `phrase-nvim/plugin/phrase-nvim.lua` → `lua/discourse/phrase/init.lua` (to be refactored into `setup()` + `plugin/discourse.lua`)
+- [x] Remove empty legacy `semantic/` and `phrase-nvim/` directories (with user confirmation).
+
+---
+
+## Milestone 1: `ss` Module — Feature Complete (Priority #1)
+
+> **Definition of Done for `ss`:** A user can open `examples/col1_15-20.ss`, a LaTeX `\begin{ss}[mode=...] ... \end{ss}` block, or a Markdown ```` ```ss ```` block; pick/replace relation tags interactively; live-preview all three modes (`simple`, `dual`, `bracket`) in Neovim; export & compile any mode to PDF via LuaLaTeX/pdflatex; and run passing unit tests for the parser and all three renderers.
+
+### 1.1 Shared Foundation (`lua/discourse/config.lua`, `lua/discourse/util/`)
+- [ ] `config.lua` — shared defaults (`latex.compiler`, `latex.viewer`, `latex.output_dir`, indent settings).
+- [ ] `util/indent.lua` — tab expansion, leading-whitespace measurement, stack helpers.
+- [ ] `util/env.lua` — detect `\begin{ss}[opts] ... \end{ss}` and fenced ```` ```ss ... ``` ```` blocks, returning line bounds, parsed option flags (e.g., `mode=bracket`), and inner lines; fall back to full buffer for `.ss` files.
+- [ ] `util/latex.lua` — special-character escaping, writing `.tex` to `output_dir`, async compilation via `vim.fn.jobstart`, PDF viewer launch, and `vim.notify` error reporting.
+- [ ] `util/picker.lua` — thin `vim.ui.select` wrapper compatible with `telescope.nvim` / `snacks.picker`.
+- [ ] `util/preview.lua` — reusable non-modifiable scratch float/split preview buffer manager.
+
+### 1.2 `ss` Config & Parser (`lua/discourse/ss/config.lua`, `lua/discourse/ss/parser.lua`)
+- [ ] Default `mode = "simple"` and full default `relationships` registry (`HEAD`, `Series`, `Ground`, `Inference`, `Means`, `Purpose`, `Explanation`, `Restatement`, `Concession`, `Contraexpectation`) with `tag`, `category`, `desc`, and optional LaTeX overrides.
+- [ ] Stack-based indentation AST builder supporting:
+  - [ ] Normalized whitespace (spaces and expanded tabs).
+  - [ ] Empty grouping/container nodes (e.g., `[Explanation]` with no inline text).
+  - [ ] Coordinate / multinuclear siblings at the same indent level (e.g., repeated `[Series]`).
+  - [ ] Multi-root blocks (multiple `[HEAD]` nodes).
+  - [ ] Auto-assigned hierarchical proposition IDs (`1a`, `1b`, `2a`, …) with optional manual ID override.
+  - [ ] Source line mapping preserved on every node.
+- [ ] Unit tests in `tests/ss_parser_spec.lua` covering `examples/col1_15-20.ss` and edge cases.
+
+### 1.3 Three Renderers (`lua/discourse/ss/render/`)
+Each renderer exposes `render_unicode(ast, opts)` (`string[]`) and `render_latex(ast, opts)` (`string`).
+- [ ] **Mode 1 — `simple.lua`:** right-indented tree with `├─`, `│`, `└─` connectors (`[<Relation>] <Text>`) — Unicode & LaTeX.
+- [ ] **Mode 2 — `dual.lua`:** synchronized two-column display (hierarchy/relations on left, aligned proposition IDs & text on right; empty grouping nodes get their own header row) — Unicode & LaTeX (`tabularx`/`longtable` or `forest`).
+- [ ] **Mode 3 — `bracket.lua`:** pure interval-span engine + unindented linear text on the right with stacked orthogonal left-margin brackets (`┌`, `├`, `└`, `─`) and relation labels — Unicode & TikZ/`tikzmark` LaTeX.
+- [ ] Unit tests in `tests/ss_render_spec.lua` verifying alignment, IDs, and bracket spans on `examples/col1_15-20.ss`.
+
+### 1.4 Relationship Picker (`lua/discourse/ss/picker.lua`)
+- [ ] Uses `discourse.util.picker` displaying `[Tag] — Category: Description`.
+- [ ] Inserts `[Tag] ` at cursor or replaces an existing `[OldTag]` on the current line.
+- [ ] Triggered by `:SSPickRelation`, configurable keymap (`<leader>sr`), and optional `[` insert-mode trigger strictly inside `ss` environments.
+
+### 1.5 Live Preview, Commands & Integration
+- [ ] `lua/discourse/ss/preview.lua` — updates preview buffer on `TextChanged` / `InsertLeave` inside `ss` blocks or `.ss` files (with clean close/toggle).
+- [ ] `lua/discourse/ss/init.lua` & `plugin/discourse.lua` — wire commands:
+  - [ ] `:SSPreview`
+  - [ ] `:SSMode {simple|dual|bracket}` (with tab completion)
+  - [ ] `:SSPickRelation`
+  - [ ] `:SSExportLatex`
+- [ ] Enforce mode precedence: env option flag (`\begin{ss}[mode=...]`) > buffer-local override (`:SSMode`) > `setup()` default.
+- [ ] End-to-end smoke check on `examples/col1_15-20.ss` across all 3 modes (Unicode preview + PDF export).
+- [ ] Add `doc/discourse.txt` help section covering `ss` config, DSL, and commands.
+
+---
+
+## Milestone 2: `phrase` Module — Stabilization (Priority #2)
+- [ ] Reuse `discourse.util.indent` and `discourse.util.picker`.
+- [ ] Fix `move_phrase_up` / `move_phrase_down` to swap actual line ranges and preserve cursor column.
+- [ ] Harden `get_phrase_range` against blank lines and mixed tabs/spaces.
+- [ ] Batch edits in `indent_phrase` / `outdent_phrase` respecting `shiftwidth` / `expandtab`.
+- [ ] Guard connector insertion against duplicates.
+- [ ] Rewrite punctuation jumps with `vim.fn.searchpos` and safe no-match handling.
+- [ ] Make `clean_and_split` configurable (do not unconditionally strip digits).
+- [ ] Move keymaps out of `plugin/` into `setup(opts)`.
+- [ ] Add unit tests in `tests/phrase_core_spec.lua`.
+
+---
+
+## Milestone 3: Future Modules & Polish
+- [ ] Add linting/formatting config (`stylua.toml`, `.luacheckrc`) and CI workflow.
+- [ ] Expand `doc/discourse.txt` as additional modules are added.
+
+### Candidate Future Diagram Modules (`lua/discourse/<module>/`)
+1. **`arc` — Arcing (Propositional Arcs):** Connects sequential propositions with labeled arcs (e.g., Ground, Inference, Series, Restatement) using the shared `ss` AST/proposition IDs, rendered as Unicode arcs in Neovim and TikZ curves in LaTeX.
+2. **`chiasm` — Chiasm & Concentric Symmetry:** Maps mirrored pairs (`A / B / C / B' / A'`) with automatic pairing validation, level highlighting, and balanced indented or TikZ-bracketed export.
+3. **`sentence` — Sentence Flow / Clause Block Diagramming:** Breaks a sentence into main clause spine (subject–verb–object) with dependent clauses, participles, and modifiers indented beneath the word they modify.
+4. **`syntax` — Grammatical / Syntactical Trees:** Reed-Kellogg or constituency-style clause trees labeling grammatical roles (S, V, DO, IO, modifier, apposition) for close Greek/Hebrew/English syntax work.
+5. **`outline` — Macro-Outline & Pericope Map:** Passage-level structural outlines with verse-range spans, section headings, and theme summaries, exportable to Markdown tables or LaTeX summary boxes.
+6. **`logic` — Argument / Logic Flow Graphs:** Directed graphs of premises, warrants, inferences, and conclusions with support/objection edges (useful for epistles and dense arguments).
+7. **`prominence` — Discourse Features & Prominence:** Annotates foreground vs. background clauses, participant tracking, topic/focus shifts, and verbal aspect contours across a passage (Levinsohn/Runge style).
+8. **`parallel` — Parallel / Synoptic Alignment:** Synchronized multi-column comparison for parallel accounts, OT quotations in the NT, or translation comparisons with lexical-echo highlighting.
+9. **`narrative` — Narrative Timeline & Plot Arc:** Tracks scenes, temporal markers, setting shifts, and dramatic progression (exposition → rising action → climax → resolution) in narrative texts.
+10. **`lexical` — Lexical Chains & Wordplay Map:** Links repeated words, cognates, motifs, and semantic domains across a passage, with visual connection markers and frequency summaries.
