@@ -28,9 +28,9 @@
 - [x] `config.lua` — shared defaults (`latex.compiler`, `latex.viewer`, `latex.output_dir`, indent settings).
 - [x] `util/indent.lua` — tab expansion, leading-whitespace measurement, stack helpers.
 - [x] `util/env.lua` — detect `\begin{ss}[opts] ... \end{ss}` and fenced ```` ```ss ... ``` ```` blocks, returning line bounds, parsed option flags (e.g., `mode=bracket`), and inner lines; fall back to full buffer for `.ss` files.
-- [ ] `util/latex.lua` — special-character escaping, writing `.tex` to `output_dir`, async compilation via `vim.fn.jobstart`, PDF viewer launch, and `vim.notify` error reporting.
-- [ ] `util/picker.lua` — thin `vim.ui.select` wrapper compatible with `telescope.nvim` / `snacks.picker`.
-- [ ] `util/preview.lua` — reusable non-modifiable scratch float/split preview buffer manager.
+- [x] `util/latex.lua` — special-character escaping, writing `.tex` to `output_dir`, async compilation via `vim.fn.jobstart`, PDF viewer launch, and `vim.notify` error reporting.
+- [x] `util/picker.lua` — thin `vim.ui.select` wrapper compatible with `telescope.nvim` / `snacks.picker`.
+- [x] `util/preview.lua` — reusable non-modifiable scratch float/split preview buffer manager.
 
 ### 1.2 `ss` Config & Parser (`lua/discourse/ss/config.lua`, `lua/discourse/ss/parser.lua`)
 - [ ] Default `mode = "simple"` and full default `relationships` registry (`HEAD`, `Series`, `Ground`, `Inference`, `Means`, `Purpose`, `Explanation`, `Restatement`, `Concession`, `Contraexpectation`) with `tag`, `category`, `desc`, and optional LaTeX overrides.
