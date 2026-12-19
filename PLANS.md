@@ -25,9 +25,9 @@
 > **Definition of Done for `ss`:** A user can open `examples/col1_15-20.ss`, a LaTeX `\begin{ss}[mode=...] ... \end{ss}` block, or a Markdown ```` ```ss ```` block; pick/replace relation tags interactively; live-preview all three modes (`simple`, `dual`, `bracket`) in Neovim; export & compile any mode to PDF via LuaLaTeX/pdflatex; and run passing unit tests for the parser and all three renderers.
 
 ### 1.1 Shared Foundation (`lua/discourse/config.lua`, `lua/discourse/util/`)
-- [ ] `config.lua` — shared defaults (`latex.compiler`, `latex.viewer`, `latex.output_dir`, indent settings).
-- [ ] `util/indent.lua` — tab expansion, leading-whitespace measurement, stack helpers.
-- [ ] `util/env.lua` — detect `\begin{ss}[opts] ... \end{ss}` and fenced ```` ```ss ... ``` ```` blocks, returning line bounds, parsed option flags (e.g., `mode=bracket`), and inner lines; fall back to full buffer for `.ss` files.
+- [x] `config.lua` — shared defaults (`latex.compiler`, `latex.viewer`, `latex.output_dir`, indent settings).
+- [x] `util/indent.lua` — tab expansion, leading-whitespace measurement, stack helpers.
+- [x] `util/env.lua` — detect `\begin{ss}[opts] ... \end{ss}` and fenced ```` ```ss ... ``` ```` blocks, returning line bounds, parsed option flags (e.g., `mode=bracket`), and inner lines; fall back to full buffer for `.ss` files.
 - [ ] `util/latex.lua` — special-character escaping, writing `.tex` to `output_dir`, async compilation via `vim.fn.jobstart`, PDF viewer launch, and `vim.notify` error reporting.
 - [ ] `util/picker.lua` — thin `vim.ui.select` wrapper compatible with `telescope.nvim` / `snacks.picker`.
 - [ ] `util/preview.lua` — reusable non-modifiable scratch float/split preview buffer manager.
