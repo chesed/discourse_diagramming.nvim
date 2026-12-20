@@ -41,9 +41,9 @@ A unified Neovim plugin for exegetical and discourse-diagramming tools, includin
 
 Write indentation-based propositions with bracketed relation tags in any of these containers — all funnel into the same parser:
 
-- a standalone `.ss` file (whole buffer),
-- a LaTeX `\begin{discourse-ss}[mode=...] ... \end{discourse-ss}` environment (`\begin{ss}` accepted as a legacy alias),
-- a fenced Markdown ```` ```ss ```` block,
+- a standalone `.discourse` file (whole buffer),
+- a LaTeX `\begin{discourse-ss}[mode=...] ... \end{discourse-ss}` environment.
+- a fenced Markdown ```` ```discourse-ss ```` block,
 - nested Markdown bullet lists (`- `, `* `, `1. ` markers are stripped; indentation is the hierarchy).
 
 ```text
@@ -63,10 +63,12 @@ Write indentation-based propositions with bracketed relation tags in any of thes
 
 Available (registered by `require("discourse.ss").setup()`; bootstrap via `plugin/discourse.lua` at milestone 1.5):
 
-- `:SSExportText` — write the rendered grid to `output_dir/<name>.txt`
+- `:SSExportText` — write the rendered grid to `<name>.txt`
 - `:SSExportHtml` — write the grid inside a `<pre>` block + mono CSS
 - `:SSExportMarkdown` — write the grid inside a fenced code block
 - `:SSExportLatex` — write the grid wrapped in a monospace verbatim environment
+
+All four write **next to the source file** by default; scratch/unamed buffers fall back to `latex.output_dir`.
 
 Planned (milestone 1.5):
 

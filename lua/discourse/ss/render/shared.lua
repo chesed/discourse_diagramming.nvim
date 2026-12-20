@@ -10,14 +10,21 @@ M.MONOFONT = "DejaVu Sans Mono"
 
 --- Compute the connector prefix for every node, in source order.
 ---
---- Connector rules (standard tree convention):
----   - Roots get no connector.
----   - A node that is the last child of its parent gets "└─ "; otherwise
----     "├─ ".
----   - Continuation segments above a node's own connector: level i shows
----     "│  " iff the ancestor at depth i has following siblings (i.e. that
----     branch continues), else three spaces. Roots never draw continuation
----     bars (matching the `tree` command's behavior).
+--- Indent policy (user-approved 2026-12-20): the DSL's indentation is input
+--- and must be reflected — a line indented in the source is indented in the
+--- output, roots included (no flattening to column 0). The rendered leading
+--- whitespace therefore mirrors each line's own source indent column; the
+--- structural size is whatever the author wrote (size is preference, presence
+--- is not).
+---
+--- Connector rules on top of that:
+---   - A root that opens a group (has children) gets a "┌─ " opener at its
+---     own indent column; a root without children gets no glyph.
+---   - A node that is the last child of its parent gets "└─ " at its own
+---     indent column; otherwise "├─ ".
+---   - Continuation: an ancestor's indent column shows "│" on descendant rows
+---     iff that ancestor has following siblings (its branch continues), else
+---     a space. Roots draw continuation bars like any other node.
 ---
 --- Note: the spec's Mode-1 example draws "├─" for every line, but PLANS.md
 --- and standard convention use "└─" for last children; we follow PLANS.
@@ -26,42 +33,63 @@ M.MONOFONT = "DejaVu Sans Mono"
 function M.prefixes(res)
   local out = {}
 
+  --- Leading indent column of a node's own source line (res.lines is
+  --- normalized: tabs expanded, so this is the effective indent).
+  local function indent_of(node)
+    local line = res.lines and res.lines[node.line_index] or ""
+    return #line:match("^ *")
+  end
+
   ---@param node discourse.ss.Node
   ---@param depth integer
-  ---@param segs string[] segs[i] = continuation segment for level i (1..depth-1)
-  ---@param is_last boolean node is the last child of its parent (false for roots)
-  local function walk(node, depth, segs, is_last)
+  ---@param anc_col integer[] anc_col[d] = indent column of the ancestor at depth d (1..depth)
+  ---@param anc_cont boolean[] anc_cont[d] = true iff the ancestor at depth d has following siblings
+  ---@param is_last boolean node is the last child of its parent (last root: true)
+  local function walk(node, depth, anc_col, anc_cont, is_last)
+    local own_col = indent_of(node)
+
+    -- Leading whitespace: spaces up to the node's own indent column, with a
+    -- continuation bar at each continuing ancestor's column.
+    local chars = {}
+    for col = 0, own_col - 1 do
+      local bar = false
+      for d = 1, depth do
+        if anc_col[d] == col and anc_cont[d] then
+          bar = true
+          break
+        end
+      end
+      chars[#chars + 1] = bar and "│" or " "
+    end
+
+    -- Own connector glyph at the node's own indent column.
     local own
     if depth == 0 then
-      own = ""
+      own = #node.children > 0 and "┌─ " or ""
     elseif is_last then
       own = "└─ "
     else
       own = "├─ "
     end
-
-    local parts = {}
-    for i = 1, depth - 1 do
-      parts[#parts + 1] = segs[i]
-    end
-    out[#out + 1] = { node = node, depth = depth, prefix = table.concat(parts) .. own }
+    out[#out + 1] = { node = node, depth = depth, prefix = table.concat(chars) .. own }
 
     if #node.children > 0 then
-      local child_segs = {}
-      for i = 1, depth - 1 do
-        child_segs[i] = segs[i]
+      local child_col, child_cont = {}, {}
+      for d = 1, depth do
+        child_col[d] = anc_col[d]
+        child_cont[d] = anc_cont[d]
       end
-      if depth >= 1 then
-        child_segs[depth] = is_last and "   " or "│  "
-      end
+      child_col[depth + 1] = own_col
+      child_cont[depth + 1] = not is_last
       for idx, child in ipairs(node.children) do
-        walk(child, depth + 1, child_segs, idx == #node.children)
+        walk(child, depth + 1, child_col, child_cont, idx == #node.children)
       end
     end
   end
 
-  for _, root in ipairs(res.roots) do
-    walk(root, 0, {}, false)
+  local n_roots = #res.roots
+  for idx, root in ipairs(res.roots) do
+    walk(root, 0, {}, {}, idx == n_roots)
   end
   return out
 end

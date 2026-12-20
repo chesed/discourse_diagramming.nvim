@@ -12,7 +12,7 @@
 - [x] Add `.gitignore` (`*.aux`, `*.log`, `*.pdf`, `*.swp`, `.swap/`, `bracketing_output.*`).
 - [x] Remove stale `.swap/` folders and untracked `semantic/bracketing_output.*` build artifacts.
 - [x] Move files into the unified layout:
-  - [x] `semantic/example.bracketing` → `examples/col1_15-20.ss`
+  - [x] `semantic/example.bracketing` → `examples/col1_15-20.discourse`
   - [x] `semantic/lua/bracketing/*` → migrate into `lua/discourse/ss/`
   - [x] `phrase-nvim/lua/phrase-nvim/*` → `lua/discourse/phrase/`
   - [x] Move `phrase-nvim/plugin/phrase-nvim.lua` → `lua/discourse/phrase/init.lua` (to be refactored into `setup()` + `plugin/discourse.lua`)
@@ -22,12 +22,12 @@
 
 ## Milestone 1: `ss` Module — Feature Complete (Priority #1)
 
-> **Definition of Done for `ss`:** A user can open `examples/col1_15-20.ss`, a LaTeX `\begin{discourse-ss}[mode=...] ... \end{discourse-ss}` block (or the `\begin{ss}` legacy alias), a Markdown ```` ```ss ```` block, or nested bullet lists; pick/replace relation tags interactively; live-preview all three modes (`simple`, `dual`, `bracket`) in Neovim; export any mode to text/HTML/markdown/verbatim-LaTeX; and run passing unit tests for the parser and all three renderers.
+> **Definition of Done for `ss`:** A user can open `examples/col1_15-20.discourse`, a LaTeX `\begin{discourse-ss}[mode=...] ... \end{discourse-ss}` block, a Markdown ```` ```discourse-ss ```` block, or nested bullet lists; pick/replace relation tags interactively; live-preview all three modes (`simple`, `dual`, `bracket`) in Neovim; export any mode to text/HTML/markdown/verbatim-LaTeX; and run passing unit tests for the parser and all three renderers.
 
 ### 1.1 Shared Foundation (`lua/discourse/config.lua`, `lua/discourse/util/`)
 - [x] `config.lua` — shared defaults (`latex.compiler`, `latex.viewer`, `latex.output_dir`, indent settings).
 - [x] `util/indent.lua` — tab expansion, leading-whitespace measurement, stack helpers.
-- [x] `util/env.lua` — detect `\begin{ss}[opts] ... \end{ss}` and fenced ```` ```ss ... ``` ```` blocks, returning line bounds, parsed option flags (e.g., `mode=bracket`), and inner lines; fall back to full buffer for `.ss` files.
+- [x] `util/env.lua` — detect `\begin{discourse-ss}[opts] ... \end{discourse-ss}` and fenced ```` ```discourse-ss ... ``` ```` blocks, returning line bounds, parsed option flags (e.g., `mode=bracket`), and inner lines; fall back to full buffer for `.discourse` files.
 - [x] `util/latex.lua` — special-character escaping, writing `.tex` to `output_dir`, async compilation via `vim.fn.jobstart`, PDF viewer launch, and `vim.notify` error reporting.
 - [x] `util/picker.lua` — thin `vim.ui.select` wrapper compatible with `telescope.nvim` / `snacks.picker`.
 - [x] `util/preview.lua` — reusable non-modifiable scratch float/split preview buffer manager.
@@ -41,19 +41,21 @@
   - [x] Multi-root blocks (multiple `[HEAD]` nodes).
   - [x] Auto-assigned hierarchical proposition IDs (`1a`, `1b`, `2a`, …) with optional manual ID override — manual syntax `[TAG:ID]` (part after first colon inside brackets; documented in `parser.lua` header).
   - [x] Source line mapping preserved on every node (`line_index`, 1:1 with input incl. blanks).
-- [x] Unit tests in `tests/ss_parser_spec.lua` covering `examples/col1_15-20.ss` and edge cases (54 checks, run: `nvim --headless -u NONE -i NONE -c 'luafile tests/ss_parser_spec.lua'`).
+- [x] Unit tests in `tests/ss_parser_spec.lua` covering `examples/col1_15-20.discourse` and edge cases (54 checks, run: `nvim --headless -u NONE -i NONE -c 'luafile tests/ss_parser_spec.lua'`).
 
 ### 1.3 Three Renderers (`lua/discourse/ss/render/`)
 Each renderer exposes `render_unicode(ast, opts)` (`string[]`) and `render_latex(ast, opts)` (`string`).
 - [x] **Mode 1 — `simple.lua`:** right-indented tree with `├─`, `│`, `└─` connectors (`[<Relation>] <Text>`) — Unicode & LaTeX (last children get `└─`, per standard convention; the spec's Mode-1 example draws `├─` uniformly — PLANS wins).
 - [x] **Mode 2 — `dual.lua`:** paired-row two-column display — left = tree hierarchy + relation label (`├─ Ground:`), right = flat per-root clause IDs (`1a`, `1b` = verse + clause letters) + text, paired 1:1 with the left rows; root rows have an empty right cell; grouping nodes show an ID-only right cell (user-confirmed 2026-12-19) — Unicode & LaTeX (verbatim wrap).
 - [x] **Mode 3 — `bracket.lua`:** pure interval-span engine (`M.spans`, source-line coordinates) + unindented linear text on the right with stacked orthogonal left-margin brackets (`┌`, `├`, `└`, `─`) and relation labels at the bracket stems — Unicode & TikZ LaTeX. Span convention: a constituent's bracket covers [own line .. last line of its subtree], so every text row shows its full bracket context (for textless grouping nodes this coincides with the spec's "first leaf to last leaf"). The export path wraps the Unicode grid verbatim; the TikZ backend (`render_tikz`) is kept as a future publication-quality renderer (milestone 3), off the default export path.
-- [x] Unit tests in `tests/ss_render_spec.lua` verifying alignment, IDs, and bracket spans on `examples/col1_15-20.ss` (69 checks). Shared connector logic in `render/shared.lua`. All three LaTeX outputs are verbatim wraps of the grid and compile with lualatex (verified 2026-12-19).
+- [x] Unit tests in `tests/ss_render_spec.lua` verifying alignment, IDs, and bracket spans on `examples/col1_15-20.discourse` (69 checks). Shared connector logic in `render/shared.lua`. All three LaTeX outputs are verbatim wraps of the grid and compile with lualatex (verified 2026-12-19).
 
 ### Pipeline & container decisions (2026-12-19, user-approved)
 - [x] The Unicode grid is the **canonical artifact**; every export is a thin wrapper over those exact bytes — none recomputes layout. LaTeX is an output container, never a layout engine (`tabularx` column logic removed from the export path).
 - [x] `lua/discourse/ss/export.lua`: `to_text`, `to_html` (`<pre>` + mono CSS), `to_markdown` (fenced block), `to_latex` (verbatim wrap). Export commands `:SSExportText|Html|Markdown|Latex` registered by `ss.setup` (bootstrap via `plugin/discourse.lua` at 1.5).
-- [x] Input surfaces all funnel into the same parser: bare `.ss` buffer, fenced ```` ```ss ```` block, nested-bullet Markdown (list markers stripped by the parser), and LaTeX env `\begin{discourse-ss}` (with `\begin{ss}` as legacy alias).
+- [x] Input surfaces all funnel into the same parser: bare `.discourse` buffer, fenced ```` ```discourse-ss ```` block, nested-bullet Markdown (list markers stripped by the parser), and LaTeX env `\begin{discourse-ss}`.
+- [x] Export location: next to the source file by default; scratch/unamed buffers fall back to `latex.output_dir`.
+- [x] Render conventions (2026-12-20, user-approved, matching `examples/gal2_15-16_*-target`): rendered leading whitespace mirrors the source indent column (indentation is input — presence is mandatory, size follows the source); roots are never flattened to column 0; a root that opens a group gets a `┌─` opener; dual right column carries a single block-flat ID series (`1a`, `1b`, …) over text-bearing rows only; no header row.
 - [x] Parser quirk worth remembering: **Lua patterns have no alternation operator** — `|` is a literal character; multi-form matching must be sequential or code-side comparisons.
 
 ### 1.4 Relationship Picker (`lua/discourse/ss/picker.lua`)
@@ -62,14 +64,14 @@ Each renderer exposes `render_unicode(ast, opts)` (`string[]`) and `render_latex
 - [ ] Triggered by `:SSPickRelation`, configurable keymap (`<leader>sr`), and optional `[` insert-mode trigger strictly inside `ss` environments.
 
 ### 1.5 Live Preview, Commands & Integration
-- [ ] `lua/discourse/ss/preview.lua` — updates preview buffer on `TextChanged` / `InsertLeave` inside `ss` blocks or `.ss` files (with clean close/toggle).
+- [ ] `lua/discourse/ss/preview.lua` — updates preview buffer on `TextChanged` / `InsertLeave` inside `ss` blocks or `.discourse` files (with clean close/toggle).
 - [ ] `lua/discourse/ss/init.lua` & `plugin/discourse.lua` — wire commands:
   - [ ] `:SSPreview`
   - [ ] `:SSMode {simple|dual|bracket}` (with tab completion)
   - [ ] `:SSPickRelation`
   - [x] `:SSExportText` / `:SSExportHtml` / `:SSExportMarkdown` / `:SSExportLatex` (registered by `ss.setup`; bootstrap via `plugin/discourse.lua` pending)
-- [ ] Enforce mode precedence: env option flag (`\begin{ss}[mode=...]`) > buffer-local override (`:SSMode`) > `setup()` default.
-- [ ] End-to-end smoke check on `examples/col1_15-20.ss` across all 3 modes (Unicode preview + PDF export).
+- [ ] Enforce mode precedence: env option flag (`begin{discourse-ss}[mode=...]`) > buffer-local override (`:SSMode`) > `setup()` default.
+- [ ] End-to-end smoke check on `examples/col1_15-20.discourse` across all 3 modes (Unicode preview + PDF export).
 - [ ] Add `doc/discourse.txt` help section covering `ss` config, DSL, and commands.
 
 ---
@@ -90,6 +92,12 @@ Each renderer exposes `render_unicode(ast, opts)` (`string[]`) and `render_latex
 ## Milestone 3: Future Modules & Polish
 - [ ] Add linting/formatting config (`stylua.toml`, `.luacheckrc`) and CI workflow.
 - [ ] Expand `doc/discourse.txt` as additional modules are added.
+
+### Long-term input→render vision (user, 2026-12-19)
+These diagrams usually live inside other documents, so the eventual shape is:
+- [ ] **LaTeX:** user authors the DSL inside a `\begin{discourse}` environment in their document; the compiled PDF renders the canonical unicode grid or a prettier image (TikZ backend). The input surface half already exists today (`\begin{discourse-ss}` blocks are scanned from any buffer).
+- [ ] **Markdown:** user authors the DSL in a fenced code block and any markdown renderer displays the canonical output inside that block. The export half already exists (`:SSExportMarkdown` emits the grid fenced).
+- Deferred by user decision: "we're worrying about this later" — not milestone 1 scope.
 
 ### Candidate Future Diagram Modules (`lua/discourse/<module>/`)
 1. **`arc` — Arcing (Propositional Arcs):** Connects sequential propositions with labeled arcs (e.g., Ground, Inference, Series, Restatement) using the shared `ss` AST/proposition IDs, rendered as Unicode arcs in Neovim and TikZ curves in LaTeX.

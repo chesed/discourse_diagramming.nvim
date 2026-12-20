@@ -15,7 +15,7 @@ local export = require("discourse.ss.export")
 
 local M = {}
 
---- Parse the ss block under the cursor (whole-buffer fallback for .ss files).
+--- Parse the ss block under the cursor (whole-buffer fallback for .discourse files).
 ---@param bufnr integer|nil defaults to the current buffer
 ---@return discourse.ss.ParseResult
 function M.resolve_buffer(bufnr)
@@ -54,11 +54,19 @@ function M.export_command(kind)
   local mode = M.mode(0)
   local grid = export.grid(res, mode)
 
-  local outdir = config.get("latex").output_dir
+  -- Default export location: next to the source file (user decision
+  -- 2026-12-19). Scratch/unamed buffers fall back to latex.output_dir.
+  local src = vim.api.nvim_buf_get_name(0)
+  local outdir
+  if src ~= "" then
+    outdir = vim.fn.fnamemodify(src, ":p:h")
+  else
+    outdir = config.get("latex").output_dir
+  end
   if vim.fn.isdirectory(outdir) == 0 then
     vim.fn.mkdir(outdir, "p")
   end
-  local name = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(0), ":t")
+  local name = vim.fn.fnamemodify(src, ":t")
   name = (name:gsub("%.[^%.]+$", ""))
   if name == "" then
     name = "ss"

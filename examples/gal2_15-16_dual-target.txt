@@ -1,0 +1,14 @@
+STRUCTURAL HIERARCHY & RELATIONS         PROPOSITIONAL DISPLAY
+─────────────────────────────────────    ────────────────────────────────────────────────────────
+      ┌─ CONCESSION:
+      │  ├─ +:                           1a  We ourselves are Jews by birth
+      │  └─ -:                           1b  and not Gentile sinners;
+   ┌─ IDEA:                              1c  yet we know
+   │  └─ EXPANSION:
+   │     ├─ -:                           1d  that a person is not justified by works of the law
+   │     └─ +:                           1e  but through faith in Jesus Christ,
+IMPLICATION (HEAD):                      1f  so we also have believed in Christ Jesus,
+   ├─ PURPOSE:
+   │  ├─ +:                              1g  in order to be justified by faith in Christ
+   │  └─ -:                              1h  and not by works of the law,
+   └─ GROUND:                            1i  because by works of the law no one will be justified.

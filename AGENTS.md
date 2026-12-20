@@ -15,7 +15,7 @@ Before making code changes, read [ssa-neovim-plugin-spec.md](ssa-neovim-plugin-s
 Root git is initialized on `master` (origin `https://github.com/chesed/discourse_diagramming.nvim`).
 Step 0 consolidation is complete: the legacy `semantic/` and `phrase-nvim/` trees were
 migrated into the unified layout (`lua/discourse/ss/`, `lua/discourse/util/`,
-`examples/col1_15-20.ss`) and removed. The phrase backlog that lived in
+`examples/col1_15-20.discourse`) and removed. The phrase backlog that lived in
 `phrase-nvim/nextsteps.md` now lives in PLANS.md (Milestone 2).
 
 Still pending: `plugin/discourse.lua` and `lua/discourse/phrase/` (Milestones 1.5/2),
@@ -37,7 +37,7 @@ discourse_diagramming.nvim/
 ├── PLANS.md                         # Feature roadmap and completion criteria (ss first)
 ├── doc/                             # :help documentation (later)
 ├── examples/
-│   └── col1_15-20.ss                # Moved from semantic/example.bracketing
+│   └── col1_15-20.discourse                # Moved from semantic/example.bracketing
 ├── plugin/
 │   └── discourse.lua                # Minimal command/bootstrap registration (no hardcoded keymaps)
 ├── lua/
@@ -45,7 +45,7 @@ discourse_diagramming.nvim/
 │       ├── init.lua                 # Public API: setup(opts), loads enabled modules
 │       ├── config.lua               # Shared defaults (latex compiler, viewer, output_dir, indent)
 │       ├── util/                    # Shared helpers used across modules
-│       │   ├── env.lua              # Active-block detection (\begin{discourse-ss}/\begin{ss}, ```ss fences)
+│       │   ├── env.lua              # Active-block detection (\begin{discourse-ss}, ```discourse-ss fences)
 │       │   ├── indent.lua           # Tab expansion, indent measurement, stack helpers
 │       │   ├── latex.lua            # LaTeX escaping, async compilation, PDF viewer launch
 │       │   ├── picker.lua           # Reusable vim.ui.select wrapper (Telescope/Snacks compatible)
@@ -127,7 +127,7 @@ Every new diagram type should:
    - `semantic/bracketing_output.{aux,log,pdf,tex}`
    - `phrase-nvim/.swap/`
 3. Move existing files into the unified structure using `git mv` (preserving history if the sub-repos were imported via `git subtree` / merge; otherwise move cleanly after removing the nested `.git/` folders only with user confirmation):
-   - `semantic/example.bracketing` → `examples/col1_15-20.ss`
+   - `semantic/example.bracketing` → `examples/col1_15-20.discourse`
    - `semantic/lua/bracketing/*` → temporary reference or migrate directly into `lua/discourse/ss/` and `lua/discourse/util/latex.lua`
    - `phrase-nvim/lua/phrase-nvim/{core,ui}.lua` → `lua/discourse/phrase/{core,ui}.lua`
    - `phrase-nvim/plugin/phrase-nvim.lua` → fold commands into `lua/discourse/phrase/init.lua` and bootstrap from `plugin/discourse.lua`
@@ -140,7 +140,7 @@ Follow [ssa-neovim-plugin-spec.md](ssa-neovim-plugin-spec.md) strictly (using `s
 
 1. **Shared Foundation (`lua/discourse/config.lua`, `lua/discourse/util/`)**
    - `indent.lua`: tab expansion (`expandtab`/`tabstop`), leading whitespace measurement, stack-based parent lookup helpers.
-   - `env.lua`: detect whether cursor is inside `\begin{ss}[opts] ... \end{ss}` (LaTeX) or fenced ```` ```ss ... ``` ```` (Markdown), returning line bounds, parsed option flags (e.g., `mode=bracket`), and inner lines. If not inside a block, allow operating on the full buffer (e.g., `.ss` files like `examples/col1_15-20.ss`).
+   - `env.lua`: detect whether cursor is inside `\begin{discourse-ss}[opts] ... \end{discourse-ss}` (LaTeX) or fenced ```` ```discourse-ss ... ``` ```` (Markdown), returning line bounds, parsed option flags (e.g., `mode=bracket`), and inner lines. If not inside a block, allow operating on the full buffer (e.g., `.discourse` files like `examples/col1_15-20.discourse`).
    - `latex.lua`: LaTeX special-character escaping, writing output to `output_dir` (not polluting the source directory by default), async compilation with `vim.fn.jobstart`, and error reporting via `vim.notify`.
    - `picker.lua`: thin `vim.ui.select` wrapper (works seamlessly with `telescope.nvim` or `snacks.picker` when installed).
    - `preview.lua`: reusable floating window / vertical split preview buffer helper (manage buffer reuse, clean close, non-modifiable scratch buffer).
@@ -154,14 +154,14 @@ Follow [ssa-neovim-plugin-spec.md](ssa-neovim-plugin-spec.md) strictly (using `s
      - Multi-root blocks (multiple `[HEAD]` nodes).
      - Auto-assigned hierarchical proposition IDs (`1a`, `1b`, `2a`, …) with optional manual ID override if present.
      - Preservation of source line mapping for preview sync / error reporting.
-   - Write unit tests in `tests/ss_parser_spec.lua` covering `examples/col1_15-20.ss`.
+   - Write unit tests in `tests/ss_parser_spec.lua` covering `examples/col1_15-20.discourse`.
 
 3. **Three Renderers (`lua/discourse/ss/render/`)**
    Each renderer should expose `render_unicode(ast, opts)` (returns `string[]`) and `render_latex(ast, opts)` (returns `string`). Implement Unicode output first, then LaTeX:
    - **`simple.lua` (Mode 1 — Simple SS Diagram):** Single-column right-indented tree with `├─`, `│`, `└─` connectors and `[<Relation>] <Text>`.
    - **`dual.lua` (Mode 2 — Dual-Column SS Display):** Paired-row two-column layout: left column shows structural hierarchy & relation labels (`├─ Ground:`); right column shows flat per-root proposition IDs (`1a`, `1b` = verse + clause letters) and text, paired 1:1 with the left rows (root rows have an empty right cell; grouping nodes show an ID-only cell). LaTeX export is a verbatim wrap of the Unicode grid — no TeX column logic (approved pipeline swap, 2026-12-19).
    - **`bracket.lua` (Mode 3 — Biblearc Left-Bracketing):** Unindented linear text fixed on the right; left margin draws orthogonal projective brackets (`┌`, `├`, `└`, `─`) spanning each constituent's first to last leaf, with relation label at the stem/junction. Keep interval-span calculation pure and separate from formatting so both Unicode and TikZ/`tikzmark` LaTeX output share it.
-   - Write unit tests in `tests/ss_render_spec.lua` verifying alignment and bracket spans on `examples/col1_15-20.ss`.
+   - Write unit tests in `tests/ss_render_spec.lua` verifying alignment and bracket spans on `examples/col1_15-20.discourse`.
 
 4. **Relationship Picker (`lua/discourse/ss/picker.lua`)**
    - Uses `discourse.util.picker` displaying `[Tag] — Category: Description`.
@@ -169,7 +169,7 @@ Follow [ssa-neovim-plugin-spec.md](ssa-neovim-plugin-spec.md) strictly (using `s
    - Triggerable via `:SSPickRelation`, configured keymap (`<leader>sr`), and optional `[` insert-mode trigger strictly inside `ss` environments.
 
 5. **Live Preview & Commands (`lua/discourse/ss/preview.lua`, `lua/discourse/ss/init.lua`, `plugin/discourse.lua`)**
-   - Update preview on `TextChanged` / `InsertLeave` (debounced if needed) inside `ss` environments or `.ss` buffers.
+   - Update preview on `TextChanged` / `InsertLeave` (debounced if needed) inside `ss` environments or `.discourse` buffers.
    - Commands:
      - `:SSPreview` — toggle live preview split/float.
      - `:SSMode {simple|dual|bracket}` — switch/cycle active render mode (with completion).

@@ -2,8 +2,7 @@
 ---
 --- Recognised containers:
 ---   * LaTeX:   \begin{discourse-ss}[mode=bracket] ... \end{discourse-ss}
----              (\begin{ss} ... \end{ss} accepted as a legacy/spec alias)
----   * Markdown: fenced ```ss blocks (options may follow the info string)
+---   * Markdown: fenced ```discourse-ss blocks (options may follow the info string)
 ---   * Markdown: nested bullet lists ("- ", "* ", "1. ") — stripped by the
 ---     parser, so no container handling is needed here.
 ---
@@ -59,14 +58,14 @@ function M.scan_lines(lines)
     local line = lines[i]
     local rest, kind
 
-    -- LaTeX container: \begin{discourse-ss}, with \begin{ss} as a legacy
-    -- alias. Lua patterns have no alternation operator, so the environment
-    -- name is captured generically and compared in code.
+    -- LaTeX container: \begin{discourse-ss}. Lua patterns have no
+    -- alternation operator, so the environment name is captured
+    -- generically and compared in code.
     local env_name, latex_rest = line:match("^%s*\\begin{([%w%-]+)}(.*)$")
-    if env_name and (env_name == "ss" or env_name == "discourse-ss") then
+    if env_name == "discourse-ss" then
       rest, kind = latex_rest, "latex"
     else
-      local fence_rest = line:match("^%s*```ss%s*(.*)$")
+      local fence_rest = line:match("^%s*```discourse%-ss%s*(.*)$")
       if fence_rest then
         rest, kind = fence_rest, "markdown"
       end
@@ -78,7 +77,7 @@ function M.scan_lines(lines)
         local closes
         if kind == "latex" then
           local cname = lines[j]:match("^%s*\\end{([%w%-]+)}")
-          closes = cname == "ss" or cname == "discourse-ss"
+          closes = cname == "discourse-ss"
         else
           closes = lines[j]:match("^%s*```%s*$") ~= nil
         end
@@ -127,7 +126,7 @@ function M.block_at(lines, row)
   return nil
 end
 
---- Synthetic whole-buffer block — the fallback context for `.ss` files and
+--- Synthetic whole-buffer block — the fallback context for `.discourse` files and
 --- buffers with no enclosing ss block (AGENTS.md: "allow operating on the
 --- full buffer" when not inside a block).
 ---@param lines string[]

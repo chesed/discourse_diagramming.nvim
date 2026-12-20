@@ -216,8 +216,8 @@ check("bullets: bare marker line is literal text", (function()
   return #r.roots == 2 and r.roots[2].text == "-" and #r.roots[2].children == 1
 end)())
 
--- ── fixture: examples/col1_15-20.ss ─────────────────────────────────
-local f = io.open(repo .. "/examples/col1_15-20.ss", "r")
+-- ── fixture: examples/col1_15-20.discourse ─────────────────────────────────
+local f = io.open(repo .. "/examples/col1_15-20.discourse", "r")
 check("fixture file exists", f ~= nil)
 if f then
   local lines = {}

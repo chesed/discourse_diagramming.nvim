@@ -38,7 +38,7 @@ local bracket = require("discourse.ss.render.bracket")
 local shared = require("discourse.ss.render.shared")
 
 -- ── fixture ──────────────────────────────────────────────────────────
-local f = assert(io.open(repo .. "/examples/col1_15-20.ss", "r"))
+local f = assert(io.open(repo .. "/examples/col1_15-20.discourse", "r"))
 local fixture_lines = {}
 for line in f:lines() do
   fixture_lines[#fixture_lines + 1] = line
@@ -50,29 +50,33 @@ check("fixture parsed: 2 roots", #res.roots == 2)
 -- ── shared.prefixes ──────────────────────────────────────────────────
 local entries = shared.prefixes(res)
 check("prefixes: one per source line", #entries == 19)
-check("prefixes: roots have no connector",
-  entries[1].prefix == "" and entries[14].prefix == "")
+-- Roots that open a group get a ┌─ opener at their own indent column; the
+-- rendered indent mirrors the source indent (user-approved 2026-12-20:
+-- indentation is input, presence is mandatory, size follows the source).
+check("prefixes: group-opening roots get ┌─ opener",
+  entries[1].prefix == "┌─ " and entries[14].prefix == "┌─ ")
 check("prefixes: source order preserved", entries[1].node.line_index == 1 and entries[19].node.line_index == 19)
--- L3 [Explanation] is Ground(L2)'s first child (Restatement follows) →
--- ├─ connector, with a continuation bar because Ground has following siblings.
-check("prefixes: non-last child gets ├─", entries[3].prefix == "│  ├─ ")
-check("prefixes: non-last child gets ├─", entries[2].prefix == "├─ ")
-check("prefixes: L13 last Series child of root1", entries[13].prefix == "└─ ")
+-- Continuation bars sit at the ancestor's indent column: the fixture's L2
+-- (indent 6) carries the root-column bar; L3 (indent 9) carries root + Ground.
+check("prefixes: non-last child gets ├─", entries[3].prefix == "│     │  ├─ ")
+check("prefixes: non-last child gets ├─", entries[2].prefix == "│     ├─ ")
+check("prefixes: L13 last Series child of root1", entries[13].prefix == "│  └─ ")
+check("prefixes: last root's children carry no root bar", entries[15].prefix == "   └─ ")
 check("prefixes: depth recorded", entries[1].depth == 0 and entries[6].depth == 4)
 
 -- ── simple.render_unicode ────────────────────────────────────────────
 local slines = simple.render_unicode(res)
 check("simple: 19 lines", #slines == 19)
-check("simple: root line has no connector",
-  slines[1] == "[HEAD] He is the image of the invisible God, the firstborn of all creation.")
-check("simple: root2 line", slines[14] == "[HEAD] He is the beginning, the firstborn from the dead,")
-check("simple: L2 connector", slines[2]:match("^├─ %[Ground%] "))
-check("simple: L3 grouping node", slines[3] == "│  ├─ [Explanation]")
-check("simple: L4 deep connector", slines[4]:match("^│  │  ├─ %[Series%] in heaven"))
+check("simple: root line opener",
+  slines[1] == "┌─ [HEAD] He is the image of the invisible God, the firstborn of all creation.")
+check("simple: root2 line", slines[14] == "┌─ [HEAD] He is the beginning, the firstborn from the dead,")
+check("simple: L2 connector", slines[2]:match("^│     ├─ %[Ground%] "))
+check("simple: L3 grouping node", slines[3] == "│     │  ├─ [Explanation]")
+check("simple: L4 deep connector", slines[4]:match("^│     │  │        ├─ %[Series%] in heaven"))
 -- L5 is Expl's LAST child, so L6-9 (its children) get a blank segment at the
--- L5 level: │ + 2sp + │ + 2sp + 3sp + ├─.
-check("simple: L6 deepest connector", slines[6]:match("^│  │     ├─ %[Series%] whether thrones"))
-check("simple: L13 last-child connector", slines[13]:match("^└─ %[Series%] And he is the head"))
+-- L5 column: root bar + Ground bar + Expl bar + spaces + ├─.
+check("simple: L6 deepest connector", slines[6]:match("^│     │  │              ├─ %[Series%] whether thrones"))
+check("simple: L13 last-child connector", slines[13]:match("^│  └─ %[Series%] And he is the head"))
 check("simple: no trailing whitespace", (function()
   for _, l in ipairs(slines) do
     if l:match("%s$") then
@@ -85,8 +89,8 @@ end)())
 -- simple: untagged lines render without brackets
 local unt = parser.parse({ "plain root", "    [Ground] child", "    plain sibling" })
 local ulines = simple.render_unicode(unt)
-check("simple: untagged root", ulines[1] == "plain root")
-check("simple: untagged child", ulines[3] == "└─ plain sibling" or ulines[3] == "├─ plain sibling")
+check("simple: untagged root opener", ulines[1] == "┌─ plain root")
+check("simple: untagged child", ulines[3] == "    └─ plain sibling" or ulines[3] == "    ├─ plain sibling")
 
 -- ── simple.render_latex ──────────────────────────────────────────────
 local stex = simple.render_latex(res)
@@ -122,39 +126,44 @@ check("dual: uniform left width", (function()
   return w > 0
 end)())
 
--- Right cell travels with its node's row: root rows are blank, clause rows
--- carry the flat per-root IDs (verse + clause model): root 1's clauses are
--- 1a..1l on rows 2..13; root 2's are 2a..2e on rows 15..19 (row 14 blank).
-check("dual: flat ID sequence in right column", (function()
-  if dcols.right[1] ~= "" or dcols.right[14] ~= "" then
-    print("      expected blank right cells at root rows 1 and 14")
+-- Right column: a single block-flat series ("1a", "1b", … in pre-order) over
+-- text-bearing rows only; textless grouping rows get a blank cell. The Col 1
+-- fixture has 19 rows of which exactly one (L3 [Explanation]) is textless,
+-- so the series runs 1a..1r over the other 18.
+check("dual: block-flat ID series over text-bearing rows", (function()
+  local expected, n = {}, 0
+  for _, node in ipairs(parser.flatten(res.roots)) do
+    if node.text ~= "" then
+      n = n + 1
+      expected[#expected + 1] = "1" .. string.char(96 + n)
+    end
+  end
+  if n ~= 18 then
+    print(("      fixture text-bearing rows: got %d, want 18"):format(n))
     return false
   end
-  local root1 = { "1a", "1b", "1c", "1d", "1e", "1f", "1g", "1h", "1i", "1j", "1k", "1l" }
-  local root2 = { "2a", "2b", "2c", "2d", "2e" }
-  for i, id in ipairs(root1) do
-    local got = dcols.right[i + 1]:match("^([^%s]+)")
-    if got ~= id then
-      print(("      right %d: id got %s, want %s"):format(i + 1, tostring(got), id))
-      return false
+  local k = 0
+  for i = 1, #dcols.right do
+    if dcols.right[i] == "" then
+      -- blank iff the row is textless (checked separately for row 3)
+    else
+      k = k + 1
+      local got = dcols.right[i]:match("^([^%s]+)")
+      if got ~= expected[k] then
+        print(("      right %d: id got %s, want %s"):format(i, tostring(got), expected[k]))
+        return false
+      end
     end
   end
-  for i, id in ipairs(root2) do
-    local got = dcols.right[i + 14]:match("^([^%s]+)")
-    if got ~= id then
-      print(("      right %d: id got %s, want %s"):format(i + 14, tostring(got), id))
-      return false
-    end
-  end
-  return true
+  return k == 18
 end)())
 
--- The grouping node L3 [Explanation] (clause 1b) shows its bare ID on its
--- own row: pre-order row 3 ends at "1b".
-check("dual: grouping clause row ends at its ID", dlines[3]:match("1b$") ~= nil)
--- Left column carries the relation label with colon.
-check("dual: left column label format", dcols.left[2]:match("^├─ Ground:%s*$") ~= nil)
-check("dual: root left column", dcols.left[1]:match("^HEAD:%s*$") ~= nil)
+-- The textless grouping node (fixture L3) shows a blank right cell.
+check("dual: textless grouping row has blank right cell", dcols.right[3] == "")
+-- Left column carries the relation label with colon; depth-1 children of a
+-- root that continues carry the root's continuation bar.
+check("dual: left column label format", dcols.left[2]:match("^│     ├─ Ground:%s*$") ~= nil)
+check("dual: root left column opener", dcols.left[1]:match("^┌─ HEAD:%s*$") ~= nil)
 
 -- ── dual.render_latex ────────────────────────────────────────────────
 local dtex = dual.render_latex(res)

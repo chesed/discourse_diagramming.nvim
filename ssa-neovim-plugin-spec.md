@@ -2,11 +2,11 @@
 
 > **Naming note:** this spec uses `ssa` naming throughout; the implementation uses
 > `ss` naming everywhere (commands `:SS*`, environments `\begin{discourse-ss}` /
-> `\begin{ss}`, module path `lua/discourse/ss/`) per AGENTS.md. See §5 for the
+> module path `lua/discourse/ss/`) per AGENTS.md. See §5 for the
 > approved implementation decisions that supersede parts of this spec.
 
 ## Project Overview
-Build a Neovim plugin in Lua (with optional LuaLaTeX export/compilation support) that parses a simple indentation-and-tag DSL inside a designated environment (LaTeX `\begin{discourse-ss}[mode=...] ... \end{discourse-ss}` — with `\begin{ss}` accepted as a legacy alias — fenced ```` ```ss ```` blocks in Markdown, nested Markdown bullet lists, or a bare `.ss` buffer) and renders three distinct semantic/discourse diagram formats based on user-selected options:
+Build a Neovim plugin in Lua (with optional LuaLaTeX export/compilation support) that parses a simple indentation-and-tag DSL inside a designated environment (LaTeX `\begin{discourse-ss}[mode=...] ... \end{discourse-ss}` — fenced ```` ```discourse-ss ```` blocks in Markdown, nested Markdown bullet lists, or a bare `.discourse` buffer) and renders three distinct semantic/discourse diagram formats based on user-selected options:
 
 1. **Simple SSA Diagram** (right-indented tree with relation labels and propositions inline)
 2. **Dual-Column SSA Display** (synchronized two-column layout: structural hierarchy/relations tree on the left, aligned propositions/text on the right)
@@ -126,8 +126,8 @@ Decisions that supersede or refine the spec body above; recorded here so the
 spec, README, PLANS, and AGENTS.md stay in line with one another.
 
 1. **Naming:** implemented under `ss` naming everywhere (commands `:SS*`, module
-   path `lua/discourse/ss/`, environments `\begin{discourse-ss}` with
-   `\begin{ss}` as a legacy alias). This spec keeps `ssa` prose where historical.
+   path `lua/discourse/ss/`, environments `\begin{discourse-ss}).
+   This spec keeps `ssa` prose where historical.
 2. **Grid is canonical:** the renderers produce a pre-aligned Unicode character
    grid; that grid IS the readable artifact. Every export (text, HTML `<pre>`,
    markdown fence, LaTeX verbatim) wraps those exact bytes — none recomputes
@@ -143,11 +143,18 @@ spec, README, PLANS, and AGENTS.md stay in line with one another.
 5. **Proposition IDs:** flat per root — the root number is the verse, the letter
    the clause within it (`1a`, `1b`, …, `2a`, …); manual override `[TAG:ID]`
    unchanged.
-6. **Markdown input:** fenced ```` ```ss ```` blocks and nested bullet lists are
+6. **Markdown input:** fenced ```` ```discourse-ss ```` blocks and nested bullet lists are
    first-class containers; the parser strips list markers (`- `, `* `, `+ `,
    `1. `, `1) `) so bullets and space-indentation parse identically.
 7. **Export commands:** `:SSExportText`, `:SSExportHtml`, `:SSExportMarkdown`,
    `:SSExportLatex` (registered by `ss.setup`; bootstrap via
    `plugin/discourse.lua` at milestone 1.5).
-8. **Lua pattern caveat:** Lua patterns have no alternation operator (`|` is a
+8. **Export location:** by default next to the source file; scratch/unamed
+   buffers fall back to `latex.output_dir`.
+9. **Lua pattern caveat:** Lua patterns have no alternation operator (`|` is a
    literal character); multi-form matching must be sequential or code-side.
+10. **Render conventions (2026-12-20):** rendered leading whitespace mirrors
+   the source indent column (indentation is input; presence mandatory, size a
+   preference); roots never flatten to column 0; group-opening roots get a
+   `┌─` opener; dual right column = single block-flat ID series over
+   text-bearing rows; no header row. Matches `examples/gal2_15-16_*-target`.
