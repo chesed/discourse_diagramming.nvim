@@ -1,54 +1,106 @@
+--- ss module: mode resolution, buffer parsing, and the export commands.
+---
+--- Mode precedence (PLANS 1.5): environment option flag (\begin{discourse-ss}
+--- [mode=...]) > buffer-local override (b:discourse_mode, set by :SSMode once
+--- it lands) > setup() default (discourse.config ss.mode).
+---
+--- Export commands write the rendered grid to config latex.output_dir; see
+--- discourse.ss.export for the wrappers themselves.
+
+local config = require("discourse.config")
+local ss_config = require("discourse.ss.config")
+local parser = require("discourse.ss.parser")
+local env = require("discourse.util.env")
+local export = require("discourse.ss.export")
+
 local M = {}
-local parser = require("bracketing.parser")
-local renderer = require("bracketing.renderer")
-local config = require("bracketing.config")
 
-function M.setup(opts)
-	config.setup(opts)
-
-	vim.api.nvim_create_user_command("BracketingRender", function()
-		M.render_buffer()
-	end, {})
+--- Parse the ss block under the cursor (whole-buffer fallback for .ss files).
+---@param bufnr integer|nil defaults to the current buffer
+---@return discourse.ss.ParseResult
+function M.resolve_buffer(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  local block = env.resolve(bufnr)
+  return parser.parse(block.inner)
 end
 
-function M.render_buffer()
-	local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
-	local root_nodes = parser.parse(lines)
-	local tex_content = renderer.render(root_nodes)
+--- Resolved diagram mode for a buffer (precedence: env flag > buffer-local >
+--- config default). Unknown names fall back to the config default.
+---@param bufnr integer|nil defaults to the current buffer
+---@return string
+function M.mode(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  local block = env.resolve(bufnr)
+  local env_mode = block.opts and block.opts.mode
+  if type(env_mode) == "string" and export.renderers[env_mode] then
+    return env_mode
+  end
+  local ok, buf_mode = pcall(vim.api.nvim_buf_get_var, bufnr, "discourse_mode")
+  if ok and type(buf_mode) == "string" and export.renderers[buf_mode] then
+    return buf_mode
+  end
+  local default_mode = config.get("ss").mode
+  if type(default_mode) == "string" and export.renderers[default_mode] then
+    return default_mode
+  end
+  return "simple"
+end
 
-	local output_dir = vim.fn.expand("%:p:h")
-	if vim.fn.isdirectory(output_dir) == 0 then
-		vim.fn.mkdir(output_dir, "p")
-	end
+--- Write one export kind for the current buffer to latex.output_dir.
+---@param kind "text"|"html"|"markdown"|"latex"
+---@return string|nil path written, nil on failure
+function M.export_command(kind)
+  local res = M.resolve_buffer(0)
+  local mode = M.mode(0)
+  local grid = export.grid(res, mode)
 
-	local base_name = "bracketing_output"
-	local tex_file = output_dir .. "/" .. base_name .. ".tex"
-	local pdf_file = output_dir .. "/" .. base_name .. ".pdf"
+  local outdir = config.get("latex").output_dir
+  if vim.fn.isdirectory(outdir) == 0 then
+    vim.fn.mkdir(outdir, "p")
+  end
+  local name = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(0), ":t")
+  name = (name:gsub("%.[^%.]+$", ""))
+  if name == "" then
+    name = "ss"
+  end
 
-	local f = io.open(tex_file, "w")
-	if f then
-		f:write(tex_content)
-		f:close()
-	else
-		vim.api.nvim_err_writeln("Could not write to " .. tex_file)
-		return
-	end
+  local path, content
+  if kind == "text" then
+    path, content = outdir .. "/" .. name .. ".txt", export.to_text(grid)
+  elseif kind == "html" then
+    path, content = outdir .. "/" .. name .. ".html", export.to_html(grid, { title = name, monofont = nil })
+  elseif kind == "markdown" then
+    path, content = outdir .. "/" .. name .. ".md", export.to_markdown(grid, { info = mode })
+  elseif kind == "latex" then
+    path, content = outdir .. "/" .. name .. ".tex", export.to_latex(grid)
+  else
+    vim.api.nvim_err_writeln(("discourse: unknown export kind %q"):format(tostring(kind)))
+    return nil
+  end
 
-	-- Compile
-	local cmd = string.format("cd %s && %s %s", output_dir, config.options.compiler, tex_file)
-	vim.fn.jobstart(cmd, {
-		on_exit = function(_, exit_code)
-			if exit_code == 0 then
-				vim.notify("Bracketing: Render successful")
-				local view_cmd = string.format("%s %s", config.options.viewer, pdf_file)
-				vim.fn.jobstart(view_cmd)
-			else
-				vim.api.nvim_err_writeln("Bracketing: LaTeX compilation failed")
-			end
-		end,
-		stdout_buffered = true,
-		stderr_buffered = true,
-	})
+  local f = io.open(path, "w")
+  if not f then
+    vim.api.nvim_err_writeln(("discourse: could not write %s"):format(path))
+    return nil
+  end
+  f:write(content)
+  f:close()
+  vim.notify(("discourse: exported %s mode %s → %s"):format(kind, mode, path))
+  return path
+end
+
+--- Plugin setup: merge the relationship taxonomy, register export commands.
+---@param opts table|nil { ss = { relationships = ... } }
+function M.setup(opts)
+  local ss_opts = opts and opts.ss
+  if ss_opts and ss_opts.relationships then
+    ss_config.merge_relationships(ss_opts.relationships)
+  end
+
+  vim.api.nvim_create_user_command("SSExportText", function() M.export_command("text") end, {})
+  vim.api.nvim_create_user_command("SSExportHtml", function() M.export_command("html") end, {})
+  vim.api.nvim_create_user_command("SSExportMarkdown", function() M.export_command("markdown") end, {})
+  vim.api.nvim_create_user_command("SSExportLatex", function() M.export_command("latex") end, {})
 end
 
 return M

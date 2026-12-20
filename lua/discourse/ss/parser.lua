@@ -12,13 +12,17 @@
 ---     just a node whose children are the indented block below it (renderers
 ---     detect grouping nodes via `node.text == ""`).
 ---   - Multiple top-level lines form a multi-root block.
+---   - Markdown list markers ("- ", "* ", "+ ", "1. ", "1) ") are stripped
+---     before indentation is measured, so nested-bullet Markdown lists parse
+---     with identical hierarchy semantics (the marker's column is not part
+---     of the indent; the whitespace before it is).
 ---
 --- Proposition IDs (auto-assigned, uniform scheme):
 ---   - Every root node gets a number ("1", "2", "3", …) in file order,
 ---     tagged or not.
----   - Every non-root node gets parent.id .. letter_suffix(position):
----     "1a", "1b", …, "1z", "1aa", … at the first level; deeper levels
----     append another letter ("1aaa", …).
+---   - Every non-root node gets "<root#>" .. letter_suffix(pre-order
+---     position within its root) — the verse/clause model (root = verse,
+---     letters = clauses within it): "1a", "1b", …, "1z", "1aa", …
 ---   - Manual override: `[TAG:ID]` — the part after the FIRST colon inside
 ---     the brackets is the manual ID (e.g. `[Ground:2.1]`, or `[:2.1]` for
 ---     an untagged node with a manual ID). Manual IDs are never overwritten
@@ -33,7 +37,7 @@ local indent = require("discourse.util.indent")
 local M = {}
 
 ---@class discourse.ss.Node
----@field id string|nil hierarchical proposition ID ("1", "1a", …) or manual override
+---@field id string|nil flat clause ID ("1" for roots, "1a"/"1b"/… for clauses) or manual override
 ---@field tag string|nil relation tag as written in `[Tag]` (nil for untagged lines)
 ---@field text string proposition text with any `[Tag]`/`[TAG:ID]` prefix stripped, trailing space trimmed
 ---@field level integer tabstop-expanded indentation column of the source line
@@ -58,6 +62,26 @@ local function letter_suffix(index)
   return table.concat(out):reverse()
 end
 M._letter_suffix = letter_suffix -- test seam
+
+--- Strip one leading Markdown list marker ("- ", "* ", "+ ", "1. ", "1) "),
+--- keeping the whitespace before the marker as the line's indentation.
+--- Lines without a marker pass through unchanged.
+---@param line string
+---@return string
+local function strip_list_marker(line)
+  local ws, rest = line:match("^(%s*)(.*)$")
+  -- Lua patterns have no alternation operator ("|" is literal), so the two
+  -- marker forms are matched sequentially: bullet first, then ordered.
+  local body = rest:match("^[%-%*%+]%s+(.*)$")
+  if not body then
+    body = rest:match("^%d+[%.%)]%s+(.*)$")
+  end
+  if body then
+    return ws .. body
+  end
+  return line
+end
+M._strip_list_marker = strip_list_marker -- test seam
 
 --- Split one content line into (tag, text, manual_id).
 ---@param content string leading whitespace already stripped
@@ -88,6 +112,13 @@ function M.parse(lines, opts)
   opts = opts or {}
   local tabstop = opts.tabstop
 
+  -- One normalization pass: Markdown list markers stripped, tabs expanded.
+  -- Everything downstream (stack rule, normalized lines) sees this form.
+  local src = {}
+  for i = 1, #lines do
+    src[i] = indent.expand_tabs(strip_list_marker(lines[i]), tabstop)
+  end
+
   ---@type discourse.ss.Node[]
   local roots = {}
   ---@type { node: discourse.ss.Node, level: integer }[]
@@ -96,14 +127,13 @@ function M.parse(lines, opts)
   local manual = {}
 
   for i = 1, #lines do
-    local raw = lines[i]
+    local raw = src[i]
     if raw:match("^%s*$") then
       goto continue -- blank: keep line_index mapping intact
     end
 
-    local expanded = indent.expand_tabs(raw, tabstop)
-    local level = #(expanded:match("^ *"))
-    local tag, text, manual_id = split_tag(expanded:sub(level + 1))
+    local level = #(raw:match("^ *"))
+    local tag, text, manual_id = split_tag(raw:sub(level + 1))
 
     ---@type discourse.ss.Node
     local node = {
@@ -139,11 +169,10 @@ function M.parse(lines, opts)
   -- Normalized line list for downstream renderers (1:1 with input).
   local normalized = {}
   for i = 1, #lines do
-    local raw = lines[i]
-    if raw:match("^%s*$") then
+    if src[i]:match("^%s*$") then
       normalized[i] = ""
     else
-      normalized[i] = indent.expand_tabs(raw, tabstop):gsub("%s+$", "")
+      normalized[i] = src[i]:gsub("%s+$", "")
     end
   end
 
@@ -163,20 +192,23 @@ local function assign_ids(roots, manual)
     end
   end
 
-  -- 2. Non-root nodes: parent.id .. letter_suffix(position). Manual-ID
-  --    nodes keep their override and do not consume a letter position.
-  ---@param parent discourse.ss.Node
-  local function walk(parent)
-    local counter = 0
-    for _, child in ipairs(parent.children) do
-      if not manual[child.line_index] then
-        counter = counter + 1
-        child.id = parent.id .. letter_suffix(counter)
-      end
-      walk(child)
-    end
-  end
+  -- 2. Non-root nodes: FLAT per-root clause IDs "<root#><letter>", letters
+  --    in pre-order within each root (the verse/clause model: root = verse,
+  --    letters = clauses). Manual-ID nodes keep their override and do not
+  --    consume a letter position.
   for _, root in ipairs(roots) do
+    local prefix = root.id
+    local counter = 0
+    ---@param node discourse.ss.Node
+    local function walk(node)
+      for _, child in ipairs(node.children) do
+        if not manual[child.line_index] then
+          counter = counter + 1
+          child.id = prefix .. letter_suffix(counter)
+        end
+        walk(child)
+      end
+    end
     walk(root)
   end
 end

@@ -8,7 +8,7 @@ A unified Neovim plugin for exegetical and discourse-diagramming tools, includin
 
 | Module | Status | Description |
 | :--- | :--- | :--- |
-| **`ss`** | Priority #1 (in design) | Semantic Structure diagrams from an indentation-and-tag DSL, with 3 render modes (Simple tree, Dual-column display, Biblearc left-bracketing), live preview, relationship picker, and LuaLaTeX/TikZ export. |
+| **`ss`** | Priority #1 (in design) | Semantic Structure diagrams from an indentation-and-tag DSL, with 3 render modes (Simple tree, Dual-column display, Biblearc left-bracketing), live preview, relationship picker, and text/HTML/Markdown/LaTeX export over a canonical Unicode grid. |
 | **`phrase`** | Migrating | Thought-flow phrasing tools: block indent/outdent/move, logical connectors, punctuation navigation, and text cleanup. |
 | *Future* | Planned | Additional diagramming tools (e.g., arcing, chiasm, sentence flow) as sibling modules under `lua/discourse/<module>/`. |
 
@@ -39,7 +39,12 @@ A unified Neovim plugin for exegetical and discourse-diagramming tools, includin
 
 ## `ss` — Semantic Structure Diagrams
 
-Write indentation-based propositions with bracketed relation tags either in a standalone `.ss` file, a LaTeX `\begin{ss}[mode=...] ... \end{ss}` environment, or a fenced Markdown ```` ```ss ```` block:
+Write indentation-based propositions with bracketed relation tags in any of these containers — all funnel into the same parser:
+
+- a standalone `.ss` file (whole buffer),
+- a LaTeX `\begin{discourse-ss}[mode=...] ... \end{discourse-ss}` environment (`\begin{ss}` accepted as a legacy alias),
+- a fenced Markdown ```` ```ss ```` block,
+- nested Markdown bullet lists (`- `, `* `, `1. ` markers are stripped; indentation is the hierarchy).
 
 ```text
 [HEAD] He is the image of the invisible God, the firstborn of all creation.
@@ -54,16 +59,24 @@ Write indentation-based propositions with bracketed relation tags either in a st
       [Restatement] all things were created through him and for him.
 ```
 
-### Planned Commands
+### Commands
+
+Available (registered by `require("discourse.ss").setup()`; bootstrap via `plugin/discourse.lua` at milestone 1.5):
+
+- `:SSExportText` — write the rendered grid to `output_dir/<name>.txt`
+- `:SSExportHtml` — write the grid inside a `<pre>` block + mono CSS
+- `:SSExportMarkdown` — write the grid inside a fenced code block
+- `:SSExportLatex` — write the grid wrapped in a monospace verbatim environment
+
+Planned (milestone 1.5):
 
 - `:SSPreview` — toggle live preview split/float (updates on `TextChanged` / `InsertLeave`)
 - `:SSMode {simple|dual|bracket}` — switch or cycle the active render mode
 - `:SSPickRelation` — open the interactive relationship picker (`vim.ui.select`)
-- `:SSExportLatex` — write `.tex` to `output_dir`, compile asynchronously, and open PDF
 
 ### Mode Resolution Precedence
 
-1. Environment option flag (e.g., `\begin{ss}[mode=bracket]`)
+1. Environment option flag (e.g., `\begin{discourse-ss}[mode=bracket]`)
 2. Buffer-local override (`:SSMode`)
 3. `setup()` default (`ss.mode`)
 

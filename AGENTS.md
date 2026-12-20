@@ -4,22 +4,23 @@
 This repository unifies multiple Neovim exegetical / discourse-diagramming tools into a **single Neovim plugin** under the `discourse` Lua namespace:
 
 - **`ss`** — Semantic Structure Analysis & Discourse Diagrams (priority #1, migrated from `semantic/` and rebuilt per [ssa-neovim-plugin-spec.md](ssa-neovim-plugin-spec.md)).
-- **`phrase`** — Thought-flow phrasing (migrated from `phrase-nvim/`, backlog in `phrase-nvim/nextsteps.md`).
+- **`phrase`** — Thought-flow phrasing (migrated from `phrase-nvim/`, backlog in PLANS.md Milestone 2).
 - **Future modules** — Additional diagramming tools (e.g., arcing, chiasm, sentence flow) added as sibling directories under `lua/discourse/<module>/`.
 
 Before making code changes, read [ssa-neovim-plugin-spec.md](ssa-neovim-plugin-spec.md) in full.
 
 ---
 
-## Current Repository State (Pre-Consolidation)
-Two standalone repositories currently sit inside this folder:
+## Current Repository State (Consolidated)
+Root git is initialized on `master` (origin `https://github.com/chesed/discourse_diagramming.nvim`).
+Step 0 consolidation is complete: the legacy `semantic/` and `phrase-nvim/` trees were
+migrated into the unified layout (`lua/discourse/ss/`, `lua/discourse/util/`,
+`examples/col1_15-20.ss`) and removed. The phrase backlog that lived in
+`phrase-nvim/nextsteps.md` now lives in PLANS.md (Milestone 2).
 
-| Folder | Origin Remote | Current Status |
-| :--- | :--- | :--- |
-| `semantic/` | `https://github.com/chesed/nvim.semantic-diagrams` | Has `lua/bracketing/{init,config,parser,renderer}.lua`, modified `example.bracketing`, deleted `.swap/` files, and untracked `bracketing_output.{aux,log,pdf,tex}`. |
-| `phrase-nvim/` | `https://github.com/chesed/nvim.flow-diagrams` | Has `lua/phrase-nvim/{core,ui}.lua`, `plugin/phrase-nvim.lua`, modified `README.md`, and untracked `nextsteps.md`. |
-
-The user will handle `git init` at the root folder (`discourse_diagramming.nvim/`). After root git is initialized, follow **Step 0** below before starting feature work.
+Still pending: `plugin/discourse.lua` and `lua/discourse/phrase/` (Milestones 1.5/2),
+and `doc/discourse.txt` help (Milestone 1.5). The user's dual-mode reference screenshot
+sits untracked at the repo root (`Screenshot_*.png`).
 
 ---
 
@@ -44,21 +45,23 @@ discourse_diagramming.nvim/
 │       ├── init.lua                 # Public API: setup(opts), loads enabled modules
 │       ├── config.lua               # Shared defaults (latex compiler, viewer, output_dir, indent)
 │       ├── util/                    # Shared helpers used across modules
-│       │   ├── env.lua              # Active-block detection (\begin{ss}...\end{ss}, ```ss```)
+│       │   ├── env.lua              # Active-block detection (\begin{discourse-ss}/\begin{ss}, ```ss fences)
 │       │   ├── indent.lua           # Tab expansion, indent measurement, stack helpers
 │       │   ├── latex.lua            # LaTeX escaping, async compilation, PDF viewer launch
 │       │   ├── picker.lua           # Reusable vim.ui.select wrapper (Telescope/Snacks compatible)
 │       │   └── preview.lua          # Reusable live float/split preview buffer manager
 │       ├── ss/                      # Module 1: Semantic Structure Analysis (priority #1)
-│       │   ├── init.lua             # setup(opts), commands (:SSPreview, :SSMode, :SSPickRelation, :SSExportLatex)
+│       │   ├── init.lua             # setup(opts), commands (:SSPreview, :SSMode, :SSPickRelation, :SSExport*)
 │       │   ├── config.lua           # Default mode ("simple"|"dual"|"bracket") & relationship taxonomy
-│       │   ├── parser.lua           # Indentation AST builder (empty grouping nodes, multi-root, auto-IDs)
+│       │   ├── parser.lua           # Indentation AST builder (empty grouping nodes, multi-root, auto-IDs, bullet normalization)
+│       │   ├── export.lua           # Export wrappers over the grid: text / html / markdown / latex-verbatim
 │       │   ├── picker.lua           # Relationship picker & inline [Tag] insert/replace
 │       │   ├── preview.lua          # TextChanged / InsertLeave live preview wiring
 │       │   └── render/
-│       │       ├── simple.lua       # Mode 1: right-indented tree (Unicode + LaTeX)
-│       │       ├── dual.lua         # Mode 2: synchronized 2-column display (Unicode + LaTeX)
-│       │       └── bracket.lua      # Mode 3: Biblearc left-bracketing (Unicode + TikZ/LaTeX)
+│       │       ├── shared.lua       # Shared tree-connector prefixes + verbatim LaTeX wrap
+│       │       ├── simple.lua       # Mode 1: right-indented tree (Unicode + verbatim LaTeX)
+│       │       ├── dual.lua         # Mode 2: paired-row 2-column display (Unicode + verbatim LaTeX)
+│       │       └── bracket.lua      # Mode 3: Biblearc left-bracketing (Unicode; TikZ backend deferred)
 │       └── phrase/                  # Module 2: Thought-flow phrasing (priority #2)
 │           ├── init.lua             # setup(opts), :Phrase* commands, opt-in keymaps
 │           ├── config.lua           # tabstop/shiftwidth, connectors, punctuation pattern
@@ -156,7 +159,7 @@ Follow [ssa-neovim-plugin-spec.md](ssa-neovim-plugin-spec.md) strictly (using `s
 3. **Three Renderers (`lua/discourse/ss/render/`)**
    Each renderer should expose `render_unicode(ast, opts)` (returns `string[]`) and `render_latex(ast, opts)` (returns `string`). Implement Unicode output first, then LaTeX:
    - **`simple.lua` (Mode 1 — Simple SS Diagram):** Single-column right-indented tree with `├─`, `│`, `└─` connectors and `[<Relation>] <Text>`.
-   - **`dual.lua` (Mode 2 — Dual-Column SS Display):** Synchronized two-column layout locked line-for-line: left column shows structural hierarchy & relation labels (empty grouping nodes on their own header row); right column shows proposition IDs (`1a`, `1b`) and aligned text. LaTeX export via `tabularx`/`longtable` (or `forest`).
+   - **`dual.lua` (Mode 2 — Dual-Column SS Display):** Paired-row two-column layout: left column shows structural hierarchy & relation labels (`├─ Ground:`); right column shows flat per-root proposition IDs (`1a`, `1b` = verse + clause letters) and text, paired 1:1 with the left rows (root rows have an empty right cell; grouping nodes show an ID-only cell). LaTeX export is a verbatim wrap of the Unicode grid — no TeX column logic (approved pipeline swap, 2026-12-19).
    - **`bracket.lua` (Mode 3 — Biblearc Left-Bracketing):** Unindented linear text fixed on the right; left margin draws orthogonal projective brackets (`┌`, `├`, `└`, `─`) spanning each constituent's first to last leaf, with relation label at the stem/junction. Keep interval-span calculation pure and separate from formatting so both Unicode and TikZ/`tikzmark` LaTeX output share it.
    - Write unit tests in `tests/ss_render_spec.lua` verifying alignment and bracket spans on `examples/col1_15-20.ss`.
 
@@ -171,13 +174,13 @@ Follow [ssa-neovim-plugin-spec.md](ssa-neovim-plugin-spec.md) strictly (using `s
      - `:SSPreview` — toggle live preview split/float.
      - `:SSMode {simple|dual|bracket}` — switch/cycle active render mode (with completion).
      - `:SSPickRelation` — open relationship picker.
-     - `:SSExportLatex` — write `.tex` to `output_dir`, compile asynchronously (LuaLaTeX/pdflatex), and open PDF.
-   - Mode resolution precedence: environment option flag (`\begin{ss}[mode=...]`) > buffer-local override (`:SSMode`) > `setup()` default.
+     - `:SSExportText` / `:SSExportHtml` / `:SSExportMarkdown` / `:SSExportLatex` — write the rendered grid wrapped for each target (`.txt`, `<pre>` HTML, fenced block, verbatim `.tex`) to `output_dir`.
+   - Mode resolution precedence: environment option flag (`\begin{discourse-ss}[mode=...]`) > buffer-local override (`:SSMode`) > `setup()` default.
 
 ---
 
 ### Phase 2: Stabilize the `phrase` Module (Priority #2)
-After Phase 1 is working and tested, migrate and fix the issues recorded in `phrase-nvim/nextsteps.md`:
+After Phase 1 is working and tested, migrate and fix the issues recorded in PLANS.md (Milestone 2):
 - Reuse `discourse.util.indent` and `discourse.util.picker`.
 - Fix `move_phrase_up` / `move_phrase_down` to swap actual line ranges and preserve cursor column.
 - Make `get_phrase_range` robust against blank lines and mixed tabs/spaces.

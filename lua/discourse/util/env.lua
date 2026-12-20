@@ -1,8 +1,11 @@
 --- Environment detection for `ss` blocks.
 ---
 --- Recognised containers:
----   * LaTeX:   \begin{ss}[mode=bracket] ... \end{ss}
+---   * LaTeX:   \begin{discourse-ss}[mode=bracket] ... \end{discourse-ss}
+---              (\begin{ss} ... \end{ss} accepted as a legacy/spec alias)
 ---   * Markdown: fenced ```ss blocks (options may follow the info string)
+---   * Markdown: nested bullet lists ("- ", "* ", "1. ") — stripped by the
+---     parser, so no container handling is needed here.
 ---
 --- Pure line-based scanning lives in scan_lines/parse_options/block_at so it
 --- can be unit-tested without a running Neovim; resolve() is the thin vim
@@ -56,8 +59,11 @@ function M.scan_lines(lines)
     local line = lines[i]
     local rest, kind
 
-    local latex_rest = line:match("^%s*\\begin{ss}%s*(.*)$")
-    if latex_rest then
+    -- LaTeX container: \begin{discourse-ss}, with \begin{ss} as a legacy
+    -- alias. Lua patterns have no alternation operator, so the environment
+    -- name is captured generically and compared in code.
+    local env_name, latex_rest = line:match("^%s*\\begin{([%w%-]+)}(.*)$")
+    if env_name and (env_name == "ss" or env_name == "discourse-ss") then
       rest, kind = latex_rest, "latex"
     else
       local fence_rest = line:match("^%s*```ss%s*(.*)$")
@@ -68,9 +74,15 @@ function M.scan_lines(lines)
 
     if rest then
       local close_line
-      local close_pat = kind == "latex" and "^%s*\\end{ss}" or "^%s*```%s*$"
       for j = i + 1, n do
-        if lines[j]:match(close_pat) then
+        local closes
+        if kind == "latex" then
+          local cname = lines[j]:match("^%s*\\end{([%w%-]+)}")
+          closes = cname == "ss" or cname == "discourse-ss"
+        else
+          closes = lines[j]:match("^%s*```%s*$") ~= nil
+        end
+        if closes then
           close_line = j
           break
         end
@@ -140,7 +152,9 @@ end
 ---@param bufnr integer|nil defaults to the current buffer
 ---@return discourse.env.Block
 function M.resolve(bufnr)
-  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  if not bufnr or bufnr == 0 then
+    bufnr = vim.api.nvim_get_current_buf()
+  end
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
 
   local row = 1

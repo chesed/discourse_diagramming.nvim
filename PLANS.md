@@ -22,7 +22,7 @@
 
 ## Milestone 1: `ss` Module — Feature Complete (Priority #1)
 
-> **Definition of Done for `ss`:** A user can open `examples/col1_15-20.ss`, a LaTeX `\begin{ss}[mode=...] ... \end{ss}` block, or a Markdown ```` ```ss ```` block; pick/replace relation tags interactively; live-preview all three modes (`simple`, `dual`, `bracket`) in Neovim; export & compile any mode to PDF via LuaLaTeX/pdflatex; and run passing unit tests for the parser and all three renderers.
+> **Definition of Done for `ss`:** A user can open `examples/col1_15-20.ss`, a LaTeX `\begin{discourse-ss}[mode=...] ... \end{discourse-ss}` block (or the `\begin{ss}` legacy alias), a Markdown ```` ```ss ```` block, or nested bullet lists; pick/replace relation tags interactively; live-preview all three modes (`simple`, `dual`, `bracket`) in Neovim; export any mode to text/HTML/markdown/verbatim-LaTeX; and run passing unit tests for the parser and all three renderers.
 
 ### 1.1 Shared Foundation (`lua/discourse/config.lua`, `lua/discourse/util/`)
 - [x] `config.lua` — shared defaults (`latex.compiler`, `latex.viewer`, `latex.output_dir`, indent settings).
@@ -45,10 +45,16 @@
 
 ### 1.3 Three Renderers (`lua/discourse/ss/render/`)
 Each renderer exposes `render_unicode(ast, opts)` (`string[]`) and `render_latex(ast, opts)` (`string`).
-- [ ] **Mode 1 — `simple.lua`:** right-indented tree with `├─`, `│`, `└─` connectors (`[<Relation>] <Text>`) — Unicode & LaTeX.
-- [ ] **Mode 2 — `dual.lua`:** synchronized two-column display (hierarchy/relations on left, aligned proposition IDs & text on right; empty grouping nodes get their own header row) — Unicode & LaTeX (`tabularx`/`longtable` or `forest`).
-- [ ] **Mode 3 — `bracket.lua`:** pure interval-span engine + unindented linear text on the right with stacked orthogonal left-margin brackets (`┌`, `├`, `└`, `─`) and relation labels — Unicode & TikZ/`tikzmark` LaTeX.
-- [ ] Unit tests in `tests/ss_render_spec.lua` verifying alignment, IDs, and bracket spans on `examples/col1_15-20.ss`.
+- [x] **Mode 1 — `simple.lua`:** right-indented tree with `├─`, `│`, `└─` connectors (`[<Relation>] <Text>`) — Unicode & LaTeX (last children get `└─`, per standard convention; the spec's Mode-1 example draws `├─` uniformly — PLANS wins).
+- [x] **Mode 2 — `dual.lua`:** paired-row two-column display — left = tree hierarchy + relation label (`├─ Ground:`), right = flat per-root clause IDs (`1a`, `1b` = verse + clause letters) + text, paired 1:1 with the left rows; root rows have an empty right cell; grouping nodes show an ID-only right cell (user-confirmed 2026-12-19) — Unicode & LaTeX (verbatim wrap).
+- [x] **Mode 3 — `bracket.lua`:** pure interval-span engine (`M.spans`, source-line coordinates) + unindented linear text on the right with stacked orthogonal left-margin brackets (`┌`, `├`, `└`, `─`) and relation labels at the bracket stems — Unicode & TikZ LaTeX. Span convention: a constituent's bracket covers [own line .. last line of its subtree], so every text row shows its full bracket context (for textless grouping nodes this coincides with the spec's "first leaf to last leaf"). The export path wraps the Unicode grid verbatim; the TikZ backend (`render_tikz`) is kept as a future publication-quality renderer (milestone 3), off the default export path.
+- [x] Unit tests in `tests/ss_render_spec.lua` verifying alignment, IDs, and bracket spans on `examples/col1_15-20.ss` (69 checks). Shared connector logic in `render/shared.lua`. All three LaTeX outputs are verbatim wraps of the grid and compile with lualatex (verified 2026-12-19).
+
+### Pipeline & container decisions (2026-12-19, user-approved)
+- [x] The Unicode grid is the **canonical artifact**; every export is a thin wrapper over those exact bytes — none recomputes layout. LaTeX is an output container, never a layout engine (`tabularx` column logic removed from the export path).
+- [x] `lua/discourse/ss/export.lua`: `to_text`, `to_html` (`<pre>` + mono CSS), `to_markdown` (fenced block), `to_latex` (verbatim wrap). Export commands `:SSExportText|Html|Markdown|Latex` registered by `ss.setup` (bootstrap via `plugin/discourse.lua` at 1.5).
+- [x] Input surfaces all funnel into the same parser: bare `.ss` buffer, fenced ```` ```ss ```` block, nested-bullet Markdown (list markers stripped by the parser), and LaTeX env `\begin{discourse-ss}` (with `\begin{ss}` as legacy alias).
+- [x] Parser quirk worth remembering: **Lua patterns have no alternation operator** — `|` is a literal character; multi-form matching must be sequential or code-side comparisons.
 
 ### 1.4 Relationship Picker (`lua/discourse/ss/picker.lua`)
 - [ ] Uses `discourse.util.picker` displaying `[Tag] — Category: Description`.
@@ -61,7 +67,7 @@ Each renderer exposes `render_unicode(ast, opts)` (`string[]`) and `render_latex
   - [ ] `:SSPreview`
   - [ ] `:SSMode {simple|dual|bracket}` (with tab completion)
   - [ ] `:SSPickRelation`
-  - [ ] `:SSExportLatex`
+  - [x] `:SSExportText` / `:SSExportHtml` / `:SSExportMarkdown` / `:SSExportLatex` (registered by `ss.setup`; bootstrap via `plugin/discourse.lua` pending)
 - [ ] Enforce mode precedence: env option flag (`\begin{ss}[mode=...]`) > buffer-local override (`:SSMode`) > `setup()` default.
 - [ ] End-to-end smoke check on `examples/col1_15-20.ss` across all 3 modes (Unicode preview + PDF export).
 - [ ] Add `doc/discourse.txt` help section covering `ss` config, DSL, and commands.

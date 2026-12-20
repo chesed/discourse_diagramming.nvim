@@ -73,10 +73,13 @@ check("root line_index", res.roots[1].line_index == 1 and res.roots[2].line_inde
 
 local r1 = res.roots[1]
 check("children of root 1", #r1.children == 3)
-check("child ids lettered", r1.children[1].id == "1a" and r1.children[2].id == "1b" and r1.children[3].id == "1c")
+-- Flat pre-order letters within the root: Ground1=1a, its Means child=1b,
+-- Ground2=1c, Series=1d (every non-root node consumes a letter position).
+check("child ids lettered", r1.children[1].id == "1a" and r1.children[2].id == "1c" and r1.children[3].id == "1d")
 check("multinuclear siblings stay siblings",
   r1.children[1].tag == "Ground" and r1.children[2].tag == "Ground" and r1.children[3].tag == "Series")
-check("grandchild id", r1.children[1].children[1].id == "1aa" and r1.children[1].children[1].tag == "Means")
+check("grandchild id (flat: pre-order letter within root)",
+  r1.children[1].children[1].id == "1b" and r1.children[1].children[1].tag == "Means")
 check("grandchild parent is first Ground, not second", #r1.children[2].children == 0)
 
 -- ── blank lines: skipped, mapping preserved ──────────────────────────
@@ -130,7 +133,7 @@ res = parser.parse({
 local grouping = res.roots[1].children[1]
 check("grouping node: tag set, text empty", grouping.tag == "Explanation" and grouping.text == "")
 check("grouping node spans children", #grouping.children == 2)
-check("grouping children ids", grouping.children[1].id == "1aa" and grouping.children[2].id == "1ab")
+check("grouping children ids", grouping.children[1].id == "1b" and grouping.children[2].id == "1c")
 
 -- ── manual IDs ───────────────────────────────────────────────────────
 res = parser.parse({
@@ -172,6 +175,47 @@ check("drift: one-space Series is child of root, not Ground",
   res.roots[1].children[1].tag == "Ground" and res.roots[1].children[2].tag == "Series")
 check("drift: Means under Ground", res.roots[1].children[1].children[1].tag == "Means")
 
+-- ── Markdown bullet normalization ────────────────────────────────────
+res = parser.parse({
+  "- [HEAD] first root",
+  "  - [Ground] child one",
+  "    - [Means] grandchild",
+  "  - [Series] sibling two",
+  "1. [HEAD] ordered root",
+})
+check("bullets: two roots", #res.roots == 2)
+check("bullets: markers stripped, tags parsed",
+  res.roots[1].tag == "HEAD" and res.roots[1].text == "first root")
+check("bullets: nesting via marker indent", (function()
+  local g = res.roots[1].children[1]
+  return g.tag == "Ground" and #g.children == 1 and g.children[1].tag == "Means"
+end)())
+check("bullets: ordered marker stripped",
+  res.roots[2].tag == "HEAD" and res.roots[2].text == "ordered root")
+check("bullets: bullet nesting == space-indent tree", (function()
+  local res_space = parser.parse({
+    "[HEAD] first root",
+    "    [Ground] child one",
+    "        [Means] grandchild",
+    "    [Series] sibling two",
+    "[HEAD] ordered root",
+  })
+  local function sig(r)
+    local t = {}
+    for _, n in ipairs(parser.flatten(r.roots)) do
+      t[#t + 1] = ("%s|%s"):format(tostring(n.id), tostring(n.tag))
+    end
+    return table.concat(t, ",")
+  end
+  return sig(res) == sig(res_space)
+end)())
+check("bullets: bare marker line is literal text", (function()
+  -- A marker is stripped only when followed by whitespace; a lone "-"
+  -- stays literal text (and forms its own root at indent 0).
+  local r = parser.parse({ "- [HEAD] x", "-", "    - [Ground] y" })
+  return #r.roots == 2 and r.roots[2].text == "-" and #r.roots[2].children == 1
+end)())
+
 -- ── fixture: examples/col1_15-20.ss ─────────────────────────────────
 local f = io.open(repo .. "/examples/col1_15-20.ss", "r")
 check("fixture file exists", f ~= nil)
@@ -187,8 +231,8 @@ if f then
   check("fixture: roots are HEAD 1 and 2",
     res.roots[1].tag == "HEAD" and res.roots[1].id == "1"
     and res.roots[2].tag == "HEAD" and res.roots[2].id == "2")
-  check("fixture: root 1 has 5 children (Ground, Restatement, 3×Series)",
-    #res.roots[1].children == 5)
+  check("fixture: root 1 has 4 children (Ground, 3×Series); Restatement nests under Ground",
+    #res.roots[1].children == 4 and #res.roots[1].children[1].children == 2)
 
   -- Pre-order id sequence for the whole fixture.
   local flat = parser.flatten(res.roots)
@@ -197,25 +241,25 @@ if f then
     ids[#ids + 1] = n.id
   end
   local expected_ids = {
-    "1",     -- [HEAD] col 1:15
-    "1a",    --   [Ground]
-    "1aa",   --     [Explanation] (grouping)
-    "1aaa",  --       [Series] in heaven and on earth
-    "1aab",  --       [Series] visible and invisible
-    "1aaba", --         [Series] whether thrones
-    "1aabb", --         [Series] or dominions
-    "1aabc", --         [Series] or rulers
-    "1aabd", --         [Series] or authorities
-    "1b",    --   [Restatement]
-    "1c",    --   [Series] And he is before all things
-    "1d",    --   [Series] and in him all things hold together
-    "1e",    --   [Series] And he is the head of the body
-    "2",     -- [HEAD] col 1:16
-    "2a",    --   [Explanation] that in everything
-    "2aa",   --     [Ground] For in him all the fullness
-    "2ab",   --     [Ground] and through him to reconcile
-    "2aba",  --       [Explanation] whether on earth or in heaven
-    "2abb",  --       [Means] making peace by the blood
+    "1",  -- [HEAD] col 1:15
+    "1a", --   [Ground]
+    "1b", --     [Explanation] (grouping)
+    "1c", --       [Series] in heaven and on earth
+    "1d", --       [Series] visible and invisible
+    "1e", --         [Series] whether thrones
+    "1f", --         [Series] or dominions
+    "1g", --         [Series] or rulers
+    "1h", --         [Series] or authorities
+    "1i", --     [Restatement] (Ground's child: a restatement of it)
+    "1j", --   [Series] And he is before all things
+    "1k", --   [Series] and in him all things hold together
+    "1l", --   [Series] And he is the head of the body
+    "2",  -- [HEAD] col 1:16
+    "2a", --   [Explanation] that in everything
+    "2b", --     [Ground] For in him all the fullness
+    "2c", --     [Ground] and through him to reconcile
+    "2d", --       [Explanation] whether on earth or in heaven
+    "2e", --       [Means] making peace by the blood
   }
   local id_match = #ids == #expected_ids
   if id_match then
