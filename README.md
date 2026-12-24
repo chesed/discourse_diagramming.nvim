@@ -61,8 +61,10 @@ Write indentation-based propositions with bracketed relation tags in any of thes
 
 ### Commands
 
-Available (registered by `require("discourse.ss").setup()`; bootstrap via `plugin/discourse.lua` at milestone 1.5):
+Available (registered by `plugin/discourse.lua` at startup):
 
+- `:SSPreview` — toggle the live preview window (re-renders on `TextChanged` / `InsertLeave`)
+- `:SSMode {simple|dual|bracket}` — set the buffer-local render mode (tab completion; no arg reports current)
 - `:SSExportText` — write the rendered grid to `<name>.txt`
 - `:SSExportHtml` — write the grid inside a `<pre>` block + mono CSS
 - `:SSExportMarkdown` — write the grid inside a fenced code block

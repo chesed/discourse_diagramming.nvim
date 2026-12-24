@@ -52,7 +52,7 @@ Each renderer exposes `render_unicode(ast, opts)` (`string[]`) and `render_latex
 
 ### Pipeline & container decisions (2026-12-19, user-approved)
 - [x] The Unicode grid is the **canonical artifact**; every export is a thin wrapper over those exact bytes — none recomputes layout. LaTeX is an output container, never a layout engine (`tabularx` column logic removed from the export path).
-- [x] `lua/discourse/ss/export.lua`: `to_text`, `to_html` (`<pre>` + mono CSS), `to_markdown` (fenced block), `to_latex` (verbatim wrap). Export commands `:SSExportText|Html|Markdown|Latex` registered by `ss.setup` (bootstrap via `plugin/discourse.lua` at 1.5).
+- [x] `lua/discourse/ss/export.lua`: `to_text`, `to_html` (`<pre>` + mono CSS), `to_markdown` (fenced block), `to_latex` (verbatim wrap). Export commands `:SSExportText|Html|Markdown|Latex` registered by `plugin/discourse.lua`.
 - [x] Input surfaces all funnel into the same parser: bare `.discourse` buffer, fenced ```` ```discourse-ss ```` block, nested-bullet Markdown (list markers stripped by the parser), and LaTeX env `\begin{discourse-ss}`.
 - [x] Export location: next to the source file by default; scratch/unamed buffers fall back to `latex.output_dir`.
 - [x] Render conventions (2026-12-20, user-approved, matching `examples/gal2_15-16_*-target`): rendered leading whitespace mirrors the source indent column (indentation is input — presence is mandatory, size follows the source); roots are never flattened to column 0; a root that opens a group gets a `┌─` opener; dual right column carries a single block-flat ID series (`1a`, `1b`, …) over text-bearing rows only; no header row.
@@ -64,15 +64,15 @@ Each renderer exposes `render_unicode(ast, opts)` (`string[]`) and `render_latex
 - [ ] Triggered by `:SSPickRelation`, configurable keymap (`<leader>sr`), and optional `[` insert-mode trigger strictly inside `ss` environments.
 
 ### 1.5 Live Preview, Commands & Integration
-- [ ] `lua/discourse/ss/preview.lua` — updates preview buffer on `TextChanged` / `InsertLeave` inside `ss` blocks or `.discourse` files (with clean close/toggle).
-- [ ] `lua/discourse/ss/init.lua` & `plugin/discourse.lua` — wire commands:
-  - [ ] `:SSPreview`
-  - [ ] `:SSMode {simple|dual|bracket}` (with tab completion)
-  - [ ] `:SSPickRelation`
-  - [x] `:SSExportText` / `:SSExportHtml` / `:SSExportMarkdown` / `:SSExportLatex` (registered by `ss.setup`; bootstrap via `plugin/discourse.lua` pending)
-- [ ] Enforce mode precedence: env option flag (`begin{discourse-ss}[mode=...]`) > buffer-local override (`:SSMode`) > `setup()` default.
-- [ ] End-to-end smoke check on `examples/col1_15-20.discourse` across all 3 modes (Unicode preview + PDF export).
-- [ ] Add `doc/discourse.txt` help section covering `ss` config, DSL, and commands.
+- [x] `lua/discourse/ss/preview.lua` — updates preview buffer on `TextChanged` / `InsertLeave` inside `ss` blocks or `.discourse` files (with clean close/toggle).
+- [x] `lua/discourse/ss/init.lua` & `plugin/discourse.lua` — wire commands:
+  - [x] `:SSPreview`
+  - [x] `:SSMode {simple|dual|bracket}` (with tab completion)
+  - [ ] `:SSPickRelation` (lands with 1.4)
+  - [x] `:SSExportText` / `:SSExportHtml` / `:SSExportMarkdown` / `:SSExportLatex` (registered by `plugin/discourse.lua`)
+- [x] Enforce mode precedence: env option flag (`\begin{discourse-ss}[mode=...]`) > buffer-local override (`:SSMode`) > `setup()` default.
+- [x] End-to-end smoke check on `examples/col1_15-20.discourse` across all 3 modes (Unicode preview + PDF export).
+- [x] Add `doc/discourse.txt` help section covering `ss` config, DSL, and commands.
 
 ---
 

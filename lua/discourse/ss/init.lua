@@ -1,11 +1,12 @@
 --- ss module: mode resolution, buffer parsing, and the export commands.
 ---
 --- Mode precedence (PLANS 1.5): environment option flag (\begin{discourse-ss}
---- [mode=...]) > buffer-local override (b:discourse_mode, set by :SSMode once
---- it lands) > setup() default (discourse.config ss.mode).
+--- [mode=...]) > buffer-local override (b:discourse_mode, set by :SSMode) >
+--- setup() default (discourse.config ss.mode).
 ---
---- Export commands write the rendered grid to config latex.output_dir; see
---- discourse.ss.export for the wrappers themselves.
+--- User commands (:SSPreview, :SSMode, :SSExport*) are bootstrapped by
+--- plugin/discourse.lua; setup() only merges configuration and the
+--- relationship taxonomy.
 
 local config = require("discourse.config")
 local ss_config = require("discourse.ss.config")
@@ -97,18 +98,38 @@ function M.export_command(kind)
   return path
 end
 
---- Plugin setup: merge the relationship taxonomy, register export commands.
+--- Set the buffer-local mode override (:SSMode). Empty/nil reports the
+--- current resolved mode. Unknown names are rejected with an error message.
+---@param mode string|nil "simple"|"dual"|"bracket"|nil
+---@return string|nil the mode in effect, nil on rejection
+function M.set_mode(mode)
+  if mode == nil or mode == "" then
+    vim.notify(("discourse: mode = %s"):format(M.mode(0)), vim.log.levels.INFO)
+    return nil
+  end
+  if not export.renderers[mode] then
+    vim.api.nvim_err_writeln(
+      ("discourse: unknown mode %q (simple|dual|bracket)"):format(mode)
+    )
+    return nil
+  end
+  vim.api.nvim_buf_set_var(0, "discourse_mode", mode)
+  -- Refresh an open live preview so the switch is visible immediately.
+  local preview = require("discourse.ss.preview")
+  if preview.is_open() then
+    preview.update(0)
+  end
+  return mode
+end
+
+--- Plugin setup: merge the relationship taxonomy. User commands are
+--- bootstrapped by plugin/discourse.lua, not here.
 ---@param opts table|nil { ss = { relationships = ... } }
 function M.setup(opts)
   local ss_opts = opts and opts.ss
   if ss_opts and ss_opts.relationships then
     ss_config.merge_relationships(ss_opts.relationships)
   end
-
-  vim.api.nvim_create_user_command("SSExportText", function() M.export_command("text") end, {})
-  vim.api.nvim_create_user_command("SSExportHtml", function() M.export_command("html") end, {})
-  vim.api.nvim_create_user_command("SSExportMarkdown", function() M.export_command("markdown") end, {})
-  vim.api.nvim_create_user_command("SSExportLatex", function() M.export_command("latex") end, {})
 end
 
 return M

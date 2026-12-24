@@ -1,0 +1,92 @@
+*discourse.txt*  Exegetical & discourse diagramming for Neovim
+
+Author: chesed                                 |discourse-author|
+Module: ss (Semantic Structure Analysis)          |discourse-dsl|
+
+==============================================================================
+INTRODUCTION                                                          *discourse*
+
+discourse_diagramming.nvim renders exegetical discourse diagrams from an
+indentation-and-tag DSL. The canonical artifact is a pre-aligned Unicode
+character grid; every export wraps that grid, so what you read in the editor,
+what lands on disk, and what embeds in your documents are the same bytes.
+
+Three render modes:                                      *discourse-modes*
+  simple    right-indented tree (├─ / │ / └─ connectors)
+  dual      paired rows: hierarchy + relation label left, proposition ID
+            + text right (one block-flat ID series over text-bearing rows)
+  bracket   Biblearc-style left-bracketing over unindented text
+
+==============================================================================
+THE DSL                                                                *discourse-dsl*
+
+One proposition per line; leading whitespace is the hierarchy; bracketed tags
+are the relations: >
+
+    [HEAD] He is the image of the invisible God, the firstborn of all creation.
+          [Ground] For by him all things were created,
+             [Explanation]
+                    [Series] in heaven and on earth,
+                    [Series] visible and invisible,
+          [Restatement] all things were created through him and for him.
+-
+Containers (all funnel into the same parser):
+  - a standalone .discourse file (whole buffer)
+  - LaTeX: \begin{discourse-ss}[mode=bracket] ... \end{discourse-ss}
+  - Markdown: fenced ```discourse-ss blocks
+  - nested Markdown bullet lists (markers are stripped)
+
+Rendered indentation mirrors the source indentation: a line indented in the
+DSL is indented in the output. Roots that open a group get a ┌─ opener.
+
+==============================================================================
+COMMANDS                                                         *discourse-commands*
+
+:sspreview                                                *:SSPreview*
+    Toggle the live preview window. Re-renders on TextChangedI / TextChanged /
+    InsertLeave in the source buffer; closing the preview window (any way)
+    resets state. Wiping the source buffer closes the preview.
+
+:ssmode {mode}                                                *:SSMode*
+    Set the buffer-local render mode (simple|dual|bracket), with tab
+    completion. With no argument, reports the current resolved mode.
+
+:ssmode precedence: environment option flag ([mode=...]) > buffer-local
+    (:SSMode) > setup() default (config ss.mode).
+
+:ssexporttext / :ssexporthtml / :ssexportmarkdown / :ssexportlatex
+                                                            *:SSExportText*
+    Write the rendered grid next to the source file (scratch buffers fall
+    back to config latex.output_dir): .txt, .html (<pre> + mono CSS), .md
+    (fenced block), .tex (monospace verbatim wrap).
+
+==============================================================================
+CONFIGURATION                                                     *discourse-config*
+
+>
+    require("discourse").setup({
+      latex = {
+        compiler = "lualatex",        -- or "pdflatex"
+        viewer = "xdg-open",
+        output_dir = "/tmp/discourse_diagramming",
+      },
+      ss = {
+        enabled = true,
+        mode = "simple",              -- "simple" | "dual" | "bracket"
+        keymaps = { pick_relation = "<leader>sr" },
+        relationships = { ... },      -- merge-by-tag into the default taxonomy
+      },
+    })
+-
+
+Default relationship taxonomy: HEAD, Series, Ground, Inference, Means,
+Purpose, Explanation, Restatement, Concession, Contraexpectation.
+
+==============================================================================
+ABOUT                                                                *discourse-author*
+
+See PLANS.md for the roadmap and AGENTS.md for architecture. The Unicode grid
+is the canonical artifact; LaTeX is an output container, never a layout
+engine.
+
+vim:tw=78:ts=8:ft=help:norl:
