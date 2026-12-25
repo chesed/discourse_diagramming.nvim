@@ -17,6 +17,7 @@ A unified Neovim plugin for exegetical and discourse-diagramming tools, includin
 ```lua
 {
   "chesed/discourse_diagramming.nvim",
+  main = "discourse", -- lazy's module-name inference cannot guess this
   opts = {
     latex = {
       compiler = "lualatex", -- or "pdflatex"
@@ -26,14 +27,32 @@ A unified Neovim plugin for exegetical and discourse-diagramming tools, includin
     ss = {
       enabled = true,
       mode = "simple", -- "simple" | "dual" | "bracket"
+      taxonomy = "default", -- default | biblearc | sil | your own via taxonomy_file
       keymaps = {
         pick_relation = "<leader>sr",
+        group = "<leader>sg",
+        ungroup = "<leader>su",
       },
     },
     phrase = {
       enabled = true,
     },
   },
+}
+```
+
+Local development instead of a GitHub fetch (edits take effect on restart):
+
+```lua
+{
+  dir = "/path/to/discourse_diagramming.nvim",
+  name = "discourse_diagramming.nvim",
+  main = "discourse",
+  lazy = false,
+  config = function(_, opts)
+    require("discourse").setup(opts)
+  end,
+  opts = { ... },
 }
 ```
 
