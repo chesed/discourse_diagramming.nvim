@@ -33,8 +33,11 @@ M.defaults = {
   ss = {
     enabled = true,
     mode = "simple", -- "simple" | "dual" | "bracket"
+    taxonomy = "default", -- active vocabulary name (see taxonomy.toml)
     keymaps = {
       pick_relation = "<leader>sr",
+      group = "<leader>sg",
+      ungroup = "<leader>su",
     },
   },
   phrase = {

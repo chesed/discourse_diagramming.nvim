@@ -1,0 +1,260 @@
+# taxonomy.toml — relationship vocabularies for discourse_diagramming.nvim.
+#
+# Each [vocab.<name>] is a named taxonomy: a hierarchical category tree plus
+# its relationship tags. The picker lists the ACTIVE vocabulary (config
+# ss.taxonomy); ss.taxonomy_file points at an alternative file (e.g. your own
+# extension) and replaces these definitions entirely.
+#
+# Shape:
+#   [vocab.<name>]                     designation = "display name"
+#   [vocab.<name>.categories.<id>]     designation, description; children are
+#                                       nested under further headers
+#   [[vocab.<name>.relations]]          tag, category (dotted id path), description
+#
+# A category node's children are any keys besides `designation`/`description`.
+
+[vocab.default]
+designation = "Default (Piper-style)"
+
+[vocab.default.categories.nuclear]
+designation = "Nuclear"
+attach = "root"
+description = "Main propositions / nucleus of the discourse."
+
+[vocab.default.categories.coordinate]
+designation = "Coordinate"
+attach = "sibling"
+description = "Propositions making separate, equal contributions."
+
+[vocab.default.categories.subordinate]
+designation = "Subordinate"
+attach = "child-of-previous"
+description = "Propositions serving another proposition."
+
+[[vocab.default.relations]]
+tag = "HEAD"
+category = "nuclear"
+description = "Main proposition / nucleus"
+
+[[vocab.default.relations]]
+tag = "Contraexpectation"
+category = "nuclear"
+description = "Unexpected outcome (nevertheless)"
+
+[[vocab.default.relations]]
+tag = "Series"
+category = "coordinate"
+description = "Coordinate item in a series"
+
+[[vocab.default.relations]]
+tag = "Restatement"
+category = "coordinate"
+description = "Saying the same thing in other words"
+
+[[vocab.default.relations]]
+tag = "Ground"
+category = "subordinate"
+description = "Reason or basis (gar / hoti)"
+
+[[vocab.default.relations]]
+tag = "Inference"
+category = "subordinate"
+description = "Logical conclusion (oun / ara)"
+
+[[vocab.default.relations]]
+tag = "Means"
+category = "subordinate"
+description = "Instrument or agency"
+
+[[vocab.default.relations]]
+tag = "Purpose"
+category = "subordinate"
+description = "Intended goal (hina)"
+
+[[vocab.default.relations]]
+tag = "Explanation"
+category = "subordinate"
+description = "Clarification or epexegetical"
+
+[[vocab.default.relations]]
+tag = "Concession"
+category = "subordinate"
+description = "Contrary circumstance (although)"
+
+# ── Biblearc (equip.biblearc.com, Arcing course: the 18 logical relationships)
+
+[vocab.biblearc]
+designation = "Biblearc (18 logical relationships)"
+
+[vocab.biblearc.categories.coordinate]
+designation = "Coordinate"
+attach = "sibling"
+description = "Propositions each making their own independent contribution; none serves, strengthens, completes or qualifies the other."
+
+[vocab.biblearc.categories.subordinate]
+designation = "Subordinate"
+attach = "child-of-previous"
+description = "One proposition supports, completes or qualifies the other."
+
+[vocab.biblearc.categories.subordinate.restatement]
+designation = "Support by Restatement"
+description = "One proposition points back, telling us more about the other."
+
+[vocab.biblearc.categories.subordinate.distinct]
+designation = "Support by Distinct Statement"
+description = "A new and distinct idea conveys a logical connection between two clearly different ideas."
+
+[vocab.biblearc.categories.subordinate.contrary]
+designation = "Support by Contrary Statement"
+description = "One proposition rubs against the other and in that way supports it."
+
+[[vocab.biblearc.relations]]
+tag = "Series"
+category = "coordinate"
+description = "Coordinate item in a series (equal)."
+
+[[vocab.biblearc.relations]]
+tag = "Progression"
+category = "coordinate"
+description = "Sequence of coordinate steps."
+
+[[vocab.biblearc.relations]]
+tag = "Alternative"
+category = "coordinate"
+description = "Mutually exclusive alternatives."
+
+[[vocab.biblearc.relations]]
+tag = "Action-Manner"
+category = "subordinate.restatement"
+description = "The manner tells us more about the verb of the action."
+
+[[vocab.biblearc.relations]]
+tag = "Comparison"
+category = "subordinate.restatement"
+description = "One proposition shows us what the other is like."
+
+[[vocab.biblearc.relations]]
+tag = "Negative-Positive"
+category = "subordinate.restatement"
+description = "The negative proposition clarifies the positive by contrast."
+
+[[vocab.biblearc.relations]]
+tag = "Question-Answer"
+category = "subordinate.restatement"
+description = "The question proposition gives context for the answer."
+
+[[vocab.biblearc.relations]]
+tag = "Idea-Explanation"
+category = "subordinate.restatement"
+description = "The explanation proposition explains the idea proposition."
+
+[[vocab.biblearc.relations]]
+tag = "Ground"
+category = "subordinate.distinct"
+description = "Reason or basis for the claim."
+
+[[vocab.biblearc.relations]]
+tag = "Inference"
+category = "subordinate.distinct"
+description = "Logical conclusion drawn from the preceding proposition."
+
+[[vocab.biblearc.relations]]
+tag = "Bilateral"
+category = "subordinate.distinct"
+description = "Two propositions standing in mutual relation."
+
+[[vocab.biblearc.relations]]
+tag = "Action-Result"
+category = "subordinate.distinct"
+description = "The result of the action as a distinct statement."
+
+[[vocab.biblearc.relations]]
+tag = "Action-Purpose"
+category = "subordinate.distinct"
+description = "The intended goal of the action as a distinct statement."
+
+[[vocab.biblearc.relations]]
+tag = "Conditional"
+category = "subordinate.distinct"
+description = "Condition under which the claim holds."
+
+[[vocab.biblearc.relations]]
+tag = "Temporal"
+category = "subordinate.distinct"
+description = "Time circumstance of the claim."
+
+[[vocab.biblearc.relations]]
+tag = "Locative"
+category = "subordinate.distinct"
+description = "Place circumstance of the claim."
+
+[[vocab.biblearc.relations]]
+tag = "Concessive"
+category = "subordinate.contrary"
+description = "A contrary point whose acknowledgement reinforces the other proposition."
+
+[[vocab.biblearc.relations]]
+tag = "Situation-Response"
+category = "subordinate.contrary"
+description = "A response surprising or counter-intuitive to the situation."
+
+# ── SIL (draft: Longstaff, The Semantic Structure of Written Communication,
+#    ch. 8 "Communication Relations and Roles"). REVIEW pending.
+
+[vocab.sil]
+designation = "SIL / SSA (draft — review)"
+
+[vocab.sil.categories.addition]
+designation = "Addition"
+attach = "sibling"
+description = "Relations adding proposition to proposition."
+
+[vocab.sil.categories.addition.chronological]
+designation = "Chronological Addition"
+description = "Addition ordered in time (and/then/after)."
+
+[vocab.sil.categories.addition.nonchronological]
+designation = "Non-chronological Addition"
+description = "Addition without temporal ordering (and/also)."
+
+[vocab.sil.categories.support]
+designation = "Support"
+attach = "child-of-previous"
+description = "Relations in which one proposition supports another."
+
+[vocab.sil.categories.support.progression]
+designation = "Progression"
+description = "Chronological support: step forward in the narrative/argument."
+
+[vocab.sil.categories.support.stimulus_response]
+designation = "Stimulus-Response"
+description = "Chronological support: one proposition prompts the other."
+
+[vocab.sil.categories.support.orientation]
+designation = "Orientation"
+description = "Non-chronological support: setting/grounding for what follows."
+
+[[vocab.sil.relations]]
+tag = "Chronological Addition"
+category = "addition.chronological"
+description = "DRAFT: time-ordered addition."
+
+[[vocab.sil.relations]]
+tag = "Non-chronological Addition"
+category = "addition.nonchronological"
+description = "DRAFT: unordered addition."
+
+[[vocab.sil.relations]]
+tag = "Progression"
+category = "support.progression"
+description = "DRAFT: chronological support."
+
+[[vocab.sil.relations]]
+tag = "Stimulus-Response"
+category = "support.stimulus_response"
+description = "DRAFT: stimulus prompts response."
+
+[[vocab.sil.relations]]
+tag = "Orientation"
+category = "support.orientation"
+description = "DRAFT: non-chronological support."

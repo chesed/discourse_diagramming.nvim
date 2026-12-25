@@ -12,6 +12,7 @@ local M = {}
 ---@field prompt string|nil picker prompt text
 ---@field format_item fun(item: any): string|nil custom formatter (see default below)
 ---@field on_choice fun(item: any, idx: integer|nil) invoked with the selection; never called on cancel
+---@field on_cancel fun()|nil invoked when the user cancels (nil choice)
 
 --- Default formatter: strings pass through, tables expose .label/.name/[1].
 ---@param item any
@@ -26,7 +27,8 @@ local function default_format(item)
   return tostring(item)
 end
 
---- Show a selection UI. Cancellation (choice == nil) is swallowed.
+--- Show a selection UI. Cancellation (choice == nil) invokes opts.on_cancel
+--- when provided, so callers that need cancel semantics can have them.
 ---@param opts discourse.picker.Options
 function M.select(opts)
   vim.ui.select(opts.items or {}, {
@@ -34,7 +36,10 @@ function M.select(opts)
     format_item = opts.format_item or default_format,
   }, function(choice, idx)
     if choice == nil then
-      return -- cancelled; nothing to do
+      if opts.on_cancel then
+        opts.on_cancel()
+      end
+      return
     end
     if opts.on_choice then
       opts.on_choice(choice, idx)

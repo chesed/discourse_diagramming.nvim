@@ -4,6 +4,7 @@
 --- Milestone 1.5 via plugin/discourse.lua; this file stays minimal for now.
 
 local config = require("discourse.config")
+local taxonomy = require("discourse.taxonomy")
 
 local M = {}
 
@@ -12,12 +13,19 @@ local M = {}
 function M.setup(opts)
   config.setup(opts)
 
-  -- Forward the ss relationship taxonomy to the ss module registry
-  -- (merge-by-tag). The ss module itself is only loaded when the user
-  -- supplies ss options, keeping startup cheap for phrase-only users.
+  -- Vocabulary orchestration: load the taxonomy file (default: repo
+  -- taxonomy.toml, or ss.taxonomy_file), activate the requested vocabulary,
+  -- then merge any user-supplied relationship entries session-only.
+  taxonomy.ensure()
   local ss_opts = opts and opts.ss
+  if ss_opts and ss_opts.taxonomy_file then
+    taxonomy.load(ss_opts.taxonomy_file)
+  end
+  if ss_opts and ss_opts.taxonomy then
+    taxonomy.set_active(ss_opts.taxonomy)
+  end
   if ss_opts and ss_opts.relationships then
-    require("discourse.ss.config").merge_relationships(ss_opts.relationships)
+    taxonomy.merge_relationships(ss_opts.relationships)
   end
 end
 

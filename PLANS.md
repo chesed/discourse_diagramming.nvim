@@ -59,9 +59,23 @@ Each renderer exposes `render_unicode(ast, opts)` (`string[]`) and `render_latex
 - [x] Parser quirk worth remembering: **Lua patterns have no alternation operator** — `|` is a literal character; multi-form matching must be sequential or code-side comparisons.
 
 ### 1.4 Relationship Picker (`lua/discourse/ss/picker.lua`)
-- [ ] Uses `discourse.util.picker` displaying `[Tag] — Category: Description`.
-- [ ] Inserts `[Tag] ` at cursor or replaces an existing `[OldTag]` on the current line.
-- [ ] Triggered by `:SSPickRelation`, configurable keymap (`<leader>sr`), and optional `[` insert-mode trigger strictly inside `ss` environments.
+- [x] Uses `discourse.util.picker` displaying `[Tag] — Category: Description`.
+- [x] Inserts `[Tag] ` at cursor or replaces an existing `[OldTag]` on the current line; visual selection applies across every selected line in one undo entry.
+- [x] Triggered by `:SSPickRelation`, configurable keymap (`<leader>sr`), and `[` insert-mode trigger strictly at tag position inside `ss` containers.
+- [x] Ad-hoc tags ("+ New tag"): session-only merge + reminder to persist (user-approved 2026-12-24).
+
+### 1.6 Vocabularies (TOML taxonomies)
+- [x] `lua/discourse/util/toml.lua` — minimal TOML subset reader (headers, array-of-tables, basic/literal strings, string arrays; errors on unsupported values).
+- [x] `lua/discourse/taxonomy.lua` — vocabulary load/activation, category tree, attach resolution, session merge.
+- [x] `taxonomy.toml` — shipped vocabularies: `default` (Piper-style, today's set), `biblearc` (the 18 logical relationships with their category hierarchy), `sil` (draft from Longstaff ch. 8 — review pending).
+- [x] Config: `ss.taxonomy` (active vocabulary), `ss.taxonomy_file` (override path).
+
+### 1.7 Structural grouping — bottom-up build (`lua/discourse/ss/group.lua`)
+- [x] `:SSGroup` / `<leader>sg`: visual selection → relationship picker → one-undo reshape (grouping line inserted, selection indented per attach rule).
+- [x] `:SSUngroup` / `<leader>su`: drop the grouping header, dedent the selection.
+- [x] Attach rule: relation `attach` > nearest category `attach` > `child-of-previous`; rules `root` / `sibling` / `child-of-previous`; anchor = last non-blank line before the selection; selection starting a block groups root-level.
+- [x] Warns (INFO) on non-binary selections; binary is the common case but N is allowed.
+- [ ] SIL vocabulary review against the book (user).
 
 ### 1.5 Live Preview, Commands & Integration
 - [x] `lua/discourse/ss/preview.lua` — updates preview buffer on `TextChanged` / `InsertLeave` inside `ss` blocks or `.discourse` files (with clean close/toggle).

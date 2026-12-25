@@ -65,6 +65,12 @@ Available (registered by `plugin/discourse.lua` at startup):
 
 - `:SSPreview` — toggle the live preview window (re-renders on `TextChanged` / `InsertLeave`)
 - `:SSMode {simple|dual|bracket}` — set the buffer-local render mode (tab completion; no arg reports current)
+- `:SSPickRelation` — relationship picker: place or replace `[Tag]` on the cursor line or across a visual selection; also triggered by `<leader>sr` (config `ss.keymaps.pick_relation`) and by typing `[` at tag position in insert mode
+- `:SSGroup` — group the visual selection into a labeled node with auto-subordination (bottom-up build); keymap `<leader>sg`
+- `:SSUngroup` — drop the grouping header and dedent the selection; keymap `<leader>su`
+
+Relationship vocabularies live in `taxonomy.toml` (default / biblearc / sil);
+switch with `ss.taxonomy`, supply your own file with `ss.taxonomy_file`.
 - `:SSExportText` — write the rendered grid to `<name>.txt`
 - `:SSExportHtml` — write the grid inside a `<pre>` block + mono CSS
 - `:SSExportMarkdown` — write the grid inside a fenced code block

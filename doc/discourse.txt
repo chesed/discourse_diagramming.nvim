@@ -60,6 +60,29 @@ COMMANDS                                                         *discourse-comm
     back to config latex.output_dir): .txt, .html (<pre> + mono CSS), .md
     (fenced block), .tex (monospace verbatim wrap).
 
+:sspickrelation                                              *:SSPickRelation*
+    Open the relationship picker: place or replace [Tag] at tag position on
+    the cursor line, or across a visual selection (one undo entry). Also on
+    <leader>sr (config ss.keymaps.pick_relation) and by typing [ at tag
+    position in insert mode (inside ss containers only; mid-line brackets
+    stay literal). The picker lists the active vocabulary plus a
+    "+ New tag" entry; ad-hoc tags merge session-only.
+
+:ssgroup / :ssungroup                                           *:SSGroup* *:SSUngroup*
+    Bottom-up structural build, Biblearc-style: select the lines forming a
+    constituent, apply a relationship (:SSGroup or <leader>sg) and the buffer
+    reshapes in one undo step — an empty grouping line [Tag] is inserted
+    above the selection and the selection indents per the relationship's
+    attach rule (relation > category > default; see taxonomy.toml).
+    :SSUngroup (<leader>su) drops the grouping header and dedents.
+
+TAXONOMY                                                       *discourse-taxonomy*
+
+Relationship vocabularies live in taxonomy.toml: named vocabularies
+(default / biblearc / sil ship in the repo), each a hierarchical category
+tree plus its relationship tags. Switch with ss.taxonomy; override with
+ss.taxonomy_file. The picker and :SSGroup read the active vocabulary.
+
 ==============================================================================
 CONFIGURATION                                                     *discourse-config*
 

@@ -130,6 +130,10 @@ function M.setup(opts)
   if ss_opts and ss_opts.relationships then
     ss_config.merge_relationships(ss_opts.relationships)
   end
+  -- Picker triggers: insert-mode "[" (tag position only) + configured keymap.
+  local picker = require("discourse.ss.picker")
+  picker.install_insert_trigger()
+  picker.setup_keymaps()
 end
 
 return M
