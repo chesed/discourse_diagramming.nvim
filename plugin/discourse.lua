@@ -37,17 +37,17 @@ end, {
   desc = "Set (or report) the buffer-local ss diagram mode",
 })
 
-vim.api.nvim_create_user_command("SSPickRelation", function()
-  require("discourse.ss.picker").pick()
-end, { desc = "Open the relationship picker" })
+vim.api.nvim_create_user_command("SSPickRelation", function(cmd)
+  require("discourse.ss.picker").pick(cmd)
+end, { desc = "Open the relationship picker", range = true })
 
-vim.api.nvim_create_user_command("SSGroup", function()
-  require("discourse.ss.group").pick_and_group()
-end, { desc = "Group the selection into a labeled node (auto-subordinates)" })
+vim.api.nvim_create_user_command("SSGroup", function(cmd)
+  require("discourse.ss.group").pick_and_group(cmd)
+end, { desc = "Group the selection into a labeled node (auto-subordinates)", range = true })
 
-vim.api.nvim_create_user_command("SSUngroup", function()
-  require("discourse.ss.group").ungroup_current()
-end, { desc = "Drop the grouping header and dedent the selection" })
+vim.api.nvim_create_user_command("SSUngroup", function(cmd)
+  require("discourse.ss.group").ungroup_current(cmd)
+end, { desc = "Drop the grouping header and dedent the selection", range = true })
 
 for _, kind in ipairs({ "text", "html", "markdown", "latex" }) do
   local name = "SSExport" .. kind:sub(1, 1):upper() .. kind:sub(2)

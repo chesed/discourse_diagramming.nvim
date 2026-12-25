@@ -36,7 +36,7 @@ M.defaults = {
     taxonomy = "default", -- active vocabulary name (see taxonomy.toml)
     keymaps = {
       pick_relation = "<leader>sr",
-      group = "<leader>sg",
+      group = "<leader>ss",
       ungroup = "<leader>su",
     },
   },

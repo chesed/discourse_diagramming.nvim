@@ -114,18 +114,20 @@ function M.compute_ungroup(lines, first, last)
 end
 
 --- Group the visual selection (marks '< '> ) under the picked relationship.
-function M.pick_and_group()
+---@param cmd table|nil user-command object (ranged invocation)
+function M.pick_and_group(cmd)
   taxonomy.ensure()
   local picker = require("discourse.ss.picker")
-  local first, last = M.selection_range()
+  local first, last = M.selection_range(cmd)
   picker.select_relation(function(tag)
     M.apply_group(0, first, last, tag)
   end, nil)
 end
 
 --- Ungroup the visual selection (marks '< '> ) / cursor line.
-function M.ungroup_current()
-  local first, last = M.selection_range()
+---@param cmd table|nil user-command object (ranged invocation)
+function M.ungroup_current(cmd)
+  local first, last = M.selection_range(cmd)
   M.apply_ungroup(0, first, last)
 end
 
@@ -180,10 +182,15 @@ function M.apply_ungroup(bufnr, first, last)
 end
 
 --- Resolve the visual selection marks to a row range (1-based inclusive),
---- falling back to the cursor line.
+--- falling back to the cursor line. A user-command range (cmd.line1/line2,
+--- e.g. from `:2,3SSGroup` in select mode) wins when present.
+---@param cmd table|nil user-command object (has line1/line2 when ranged)
 ---@return integer first
 ---@return integer last
-function M.selection_range()
+function M.selection_range(cmd)
+  if cmd and cmd.line1 and cmd.line1 > 0 and (cmd.line2 or 0) >= cmd.line1 then
+    return cmd.line1, cmd.line2
+  end
   local mode = vim.fn.mode()
   if mode:match("[vV\022]") then
     return vim.fn.line("'<"), vim.fn.line("'>")

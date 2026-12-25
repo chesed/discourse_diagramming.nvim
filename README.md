@@ -17,12 +17,14 @@ A unified Neovim plugin for exegetical and discourse-diagramming tools, includin
 ```lua
 {
   "chesed/discourse_diagramming.nvim",
-  main = "discourse", -- lazy's module-name inference cannot guess this
+  branch = "master",      -- repo default branch may lag; pin explicitly
+  main = "discourse",     -- lazy's module-name inference cannot guess this
   opts = {
     latex = {
       compiler = "lualatex", -- or "pdflatex"
       viewer = "xdg-open",
-      output_dir = "/tmp/discourse_diagramming",
+      output_dir = "/tmp/discourse_diagramming", -- scratch/unamed buffers only;
+                                                 -- named buffers export beside their file
     },
     ss = {
       enabled = true,
@@ -30,7 +32,7 @@ A unified Neovim plugin for exegetical and discourse-diagramming tools, includin
       taxonomy = "default", -- default | biblearc | sil | your own via taxonomy_file
       keymaps = {
         pick_relation = "<leader>sr",
-        group = "<leader>sg",
+        group = "<leader>ss",
         ungroup = "<leader>su",
       },
     },
@@ -85,7 +87,7 @@ Available (registered by `plugin/discourse.lua` at startup):
 - `:SSPreview` — toggle the live preview window (re-renders on `TextChanged` / `InsertLeave`)
 - `:SSMode {simple|dual|bracket}` — set the buffer-local render mode (tab completion; no arg reports current)
 - `:SSPickRelation` — relationship picker: place or replace `[Tag]` on the cursor line or across a visual selection; also triggered by `<leader>sr` (config `ss.keymaps.pick_relation`) and by typing `[` at tag position in insert mode
-- `:SSGroup` — group the visual selection into a labeled node with auto-subordination (bottom-up build); keymap `<leader>sg`
+- `:SSGroup` — group the visual selection into a labeled node with auto-subordination (bottom-up build); keymap `<leader>ss`
 - `:SSUngroup` — drop the grouping header and dedent the selection; keymap `<leader>su`
 
 Relationship vocabularies live in `taxonomy.toml` (default / biblearc / sil);

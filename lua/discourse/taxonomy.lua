@@ -21,8 +21,6 @@ M.vocabularies = {}
 M.active = "default"
 M.file = nil
 
-local RESERVED = { designation = true, description = true }
-
 --- Repo-root taxonomy.toml, derived from this module's own source path.
 ---@return string
 function M.default_path()
@@ -90,13 +88,14 @@ function M.relations()
   return vocab and vocab.relations or {}
 end
 
---- Children of a category node: keys besides designation/description, sorted.
+--- Children of a category node: table-valued keys (scalar keys like
+--- designation/description/attach are the node's own metadata). Sorted.
 ---@param node table
 ---@return string[]
 function M.category_children(node)
   local out = {}
-  for key in pairs(node or {}) do
-    if not RESERVED[key] then
+  for key, value in pairs(node or {}) do
+    if type(value) == "table" then
       out[#out + 1] = key
     end
   end

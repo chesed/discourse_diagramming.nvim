@@ -146,12 +146,16 @@ function M.select_relation(on_tag, on_cancel)
 end
 
 --- Open the picker and apply the chosen tag to the target range.
----@param opts table|nil { resume_insert: boolean|nil, first_row: integer|nil, last_row: integer|nil }
+---@param opts table|nil { resume_insert: boolean|nil, first_row: integer|nil, last_row: integer|nil,
+---                        line1: integer|nil, line2: integer|nil (user-command range) }
 function M.pick(opts)
   opts = opts or {}
   local bufnr = vim.api.nvim_get_current_buf()
   local first, last
-  if opts.first_row and opts.last_row then
+  local cmd_first, cmd_last = opts.line1, opts.line2
+  if cmd_first and cmd_first > 0 and (cmd_last or 0) >= cmd_first then
+    first, last = cmd_first, cmd_last
+  elseif opts.first_row and opts.last_row then
     first, last = opts.first_row, opts.last_row
   elseif vim.fn.mode():match("[vV\022]") then
     first, last = vim.fn.line("'<"), vim.fn.line("'>")

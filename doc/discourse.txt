@@ -70,7 +70,7 @@ COMMANDS                                                         *discourse-comm
 
 :ssgroup / :ssungroup                                           *:SSGroup* *:SSUngroup*
     Bottom-up structural build, Biblearc-style: select the lines forming a
-    constituent, apply a relationship (:SSGroup or <leader>sg) and the buffer
+    constituent, apply a relationship (:SSGroup or <leader>ss) and the buffer
     reshapes in one undo step — an empty grouping line [Tag] is inserted
     above the selection and the selection indents per the relationship's
     attach rule (relation > category > default; see taxonomy.toml).
