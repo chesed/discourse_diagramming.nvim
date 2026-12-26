@@ -148,6 +148,19 @@ group.dialog_cancel()
 check("dialog: cancel closes without writing", not group.dialog_active())
 vim.api.nvim_buf_delete(b4, { force = true })
 
+-- ── swap + refresh ────────────────────────────────────────────────────
+local b5 = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_lines(b5, 0, -1, false, { "a", "b" })
+group.apply(b5, 1, 2, "head-first")
+group.apply(b5, 1, 2, "swap")
+local l5 = buf_lines(b5)
+check("swap: head/support roles exchange", l5[1]:match("^┌─") ~= nil and l5[2]:match("^ ─┴") ~= nil,
+  vim.inspect(l5))
+group.apply(b5, 1, 2, "refresh")
+check("refresh: re-emit is idempotent", buf_lines(b5)[1] == l5[1] and buf_lines(b5)[2] == l5[2],
+  vim.inspect(buf_lines(b5)))
+vim.api.nvim_buf_delete(b5, { force = true })
+
 -- ── summary ──────────────────────────────────────────────────────────
 print(("ss_group_spec: %d passed, %d failed"):format(passes, failures))
 vim.cmd(failures > 0 and "cquit 1" or "qa!")

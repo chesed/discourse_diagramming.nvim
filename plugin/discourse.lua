@@ -65,6 +65,15 @@ vim.api.nvim_create_user_command("SSUngroup", function()
   require("discourse.ss.group").apply(0, first, last, "ungroup")
 end, { desc = "Move the selection one level out", range = true })
 
+vim.api.nvim_create_user_command("SSSwapHead", function()
+  local first, last = require("discourse.ss.group").selection_range()
+  require("discourse.ss.group").apply(0, first, last, "swap")
+end, { desc = "Exchange head/support roles between the selection's end lines", range = true })
+
+vim.api.nvim_create_user_command("SSRefresh", function()
+  require("discourse.ss.group").apply(0, 1, vim.api.nvim_buf_line_count(0), "refresh")
+end, { desc = "Re-emit the buffer's margins from its parsed structure" })
+
 for _, kind in ipairs({ "text", "html", "markdown", "latex" }) do
   local name = "SSExport" .. kind:sub(1, 1):upper() .. kind:sub(2)
   vim.api.nvim_create_user_command(name, function()

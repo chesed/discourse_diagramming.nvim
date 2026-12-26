@@ -155,7 +155,7 @@ function M.apply(bufnr, first, last, mode)
         entries[i].role = (k == #sel) and "trunk" or "support"
       end
     end
-  else -- ungroup
+  elseif mode == "ungroup" then
     for _, i in ipairs(sel) do
       if entries[i] then
         entries[i].depth = math.max(0, entries[i].depth - 1)
@@ -176,37 +176,61 @@ function M.apply(bufnr, first, last, mode)
     coord_run, coord_total = {}, 0
   end
   local support_run, support_total = {}, 0
-  local support_below = mode ~= "head-last"
   local function flush_support()
-    for idx, i in ipairs(support_run) do
+    if #support_run == 0 then
+      return
+    end
+    -- support glyphs orient toward their trunk: runs after a trunk sit below
+    -- it, runs before it sit above
+    local below = false
+    for j = 1, support_run[1] - 1 do
+      local e = entries[j]
+      if e and e.role == "trunk" then
+        below = true
+        break
+      end
+    end
+    for i2, i in ipairs(support_run) do
       if entries[i] then
-        entries[i].glyph = support_glyph(idx, support_total, support_below)
+        entries[i].glyph = support_glyph(i2, support_total, below)
       end
     end
     support_run, support_total = {}, 0
   end
-  local trunk_below = mode == "head-first"
-  for _, idx in ipairs(sel) do
-    local e = entries[idx]
-    if e and e.role == "coord" then
-      coord_run[#coord_run + 1] = idx
-      coord_total = #coord_run
-    else
-      flush_coord()
+  local function scan_runs(first_idx, last_idx)
+    coord_run, coord_total = {}, 0
+    support_run, support_total = {}, 0
+    for idx = first_idx, last_idx do
+      local e = entries[idx]
+      if e and e.role == "coord" then
+        coord_run[#coord_run + 1] = idx
+        coord_total = #coord_run
+      else
+        flush_coord()
+      end
+      if e and e.role == "support" then
+        support_run[#support_run + 1] = idx
+        support_total = #support_run
+      else
+        flush_support()
+      end
     end
-    if e and e.role == "support" then
-      support_run[#support_run + 1] = idx
-      support_total = #support_run
-    else
-      flush_support()
+    flush_coord()
+    flush_support()
+  end
+  if mode == "swap" then
+    -- exchange head/support roles between the selection's end lines
+    local a, b = entries[sel[1]], entries[sel[#sel]]
+    if a and b then
+      a.role, b.role = b.role, a.role
     end
   end
-  flush_coord()
-  flush_support()
-  for _, idx in ipairs(sel) do
-    local e = entries[idx]
+  scan_runs(mode == "refresh" and 1 or sel[1], mode == "refresh" and #lines or sel[#sel])
+  for idx, e in pairs(entries) do
     if e and e.role == "trunk" then
-      e.glyph = trunk_glyph(trunk_below)
+      -- trunk junction points toward its supports: ┬ below, ┴ above
+      local nxt = entries[idx + 1]
+      e.glyph = trunk_glyph(nxt ~= nil and nxt.role == "support" or false)
     end
   end
 
