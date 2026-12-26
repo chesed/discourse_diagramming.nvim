@@ -71,6 +71,10 @@ Each renderer exposes `render_unicode(ast, opts)` (`string[]`) and `render_latex
 - [x] Config: `ss.taxonomy` (active vocabulary), `ss.taxonomy_file` (override path).
 
 ### 1.7 Structural grouping — bottom-up build (`lua/discourse/ss/group.lua`)
+Redesign chunks 1-6 landed 2026-12-25 (see DESIGN.md for the formal grammar):
+margin-grammar parser (V/trunk), margin writer, group/ungroup/subordinate
+modes, j/k grow-flow, float group dialog, order swap, :SSRefresh. Pending:
+attach-rule wiring from the picker, phrase module (Milestone 2).
 - [x] `:SSGroup` / `<leader>ss`: visual selection → relationship picker → one-undo reshape (grouping line inserted, selection indented per attach rule).
 - [x] `:SSUngroup` / `<leader>su`: drop the grouping header, dedent the selection.
 - [x] Attach rule: relation `attach` > nearest category `attach` > `child-of-previous`; rules `root` / `sibling` / `child-of-previous`; anchor = last non-blank line before the selection; selection starting a block groups root-level.

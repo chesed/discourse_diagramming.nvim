@@ -20,24 +20,27 @@ Three render modes:                                      *discourse-modes*
 ==============================================================================
 THE DSL                                                                *discourse-dsl*
 
-One proposition per line; leading whitespace is the hierarchy; bracketed tags
-are the relations: >
+The file IS the diagram: the left margin carries the Horizontal Tree grammar
+(lead-in glyph, junction glyph, `[TAG]` label, dash fill), and the proposition
+text sits right of the margin, aligned across a group. The grouping commands
+maintain those margins; nothing is hand-aligned: >
 
-    [HEAD] He is the image of the invisible God, the firstborn of all creation.
-          [Ground] For by him all things were created,
-             [Explanation]
-                    [Series] in heaven and on earth,
-                    [Series] visible and invisible,
-          [Restatement] all things were created through him and for him.
--
-Containers (all funnel into the same parser):
+    ┌─ that with the Lord one day is as a thousand years,
+    └─ and a thousand years as one day.
+
+    ─┬─ that with the Lord one day is as a thousand years,
+     └─ and a thousand years as one day.
+
+    ─┬─[ACT]── that with the Lord one day is as a thousand years,
+      └─[mn]── and a thousand years as one day.
+
+Legacy space-indent sources still parse (indentation-as-hierarchy), so existing
+files migrate by grouping: `:SSGroup` re-emits margins as you work. Containers
+(all funnel into the same parser):
   - a standalone .discourse file (whole buffer)
   - LaTeX: \begin{discourse-ss}[mode=bracket] ... \end{discourse-ss}
   - Markdown: fenced ```discourse-ss blocks
   - nested Markdown bullet lists (markers are stripped)
-
-Rendered indentation mirrors the source indentation: a line indented in the
-DSL is indented in the output. Roots that open a group get a ┌─ opener.
 
 ==============================================================================
 COMMANDS                                                         *discourse-commands*
