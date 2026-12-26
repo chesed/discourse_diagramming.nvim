@@ -83,6 +83,96 @@ local function strip_list_marker(line)
 end
 M._strip_list_marker = strip_list_marker -- test seam
 
+--- Strip a leading run of margin glyph characters (the ┌└├│─ column the
+--- grouping operations maintain in the buffer). Glyphs are decoration: the
+--- structural indent is the whitespace that remains after stripping, so
+--- glyphed and glyph-free lines parse to the same structure.
+local MARGIN_GLYPHS = "┌└├┐┘┤┬┴┼─│"
+---@param line string
+---@return string
+local function strip_margin_glyphs(line)
+  local stripped = line:gsub("^[" .. MARGIN_GLYPHS .. "]+", "")
+  return stripped
+end
+M._strip_margin_glyphs = strip_margin_glyphs -- test seam
+
+local BOX_CHARS = {
+  ["┌"] = true, ["└"] = true, ["├"] = true, ["┐"] = true, ["┘"] = true,
+  ["┤"] = true, ["┬"] = true, ["┴"] = true, ["┼"] = true, ["│"] = true,
+  ["─"] = true,
+}
+local JUNCTION_CHARS = {
+  ["┌"] = true, ["└"] = true, ["├"] = true, ["┐"] = true, ["┘"] = true,
+  ["┤"] = true, ["┬"] = true, ["┴"] = true, ["┼"] = true,
+}
+
+--- Scan a line's margin: leading run of spaces, box-drawing chars and
+--- [TAG] tokens (Horizontal Tree grammar, DESIGN.md). Returns:
+---   run   — the margin text
+---   w     — its byte width
+---   vcol  — display column (0-based) of the last junction glyph, or nil
+---   trunk — true when the lead-in glyph left of V is "─" (head/nucleus)
+---   tag   — first [TAG] token found in the margin, or nil
+---@param line string
+---@return string, integer, integer?, boolean, string?
+local function scan_margin(line)
+  local i = 1
+  local vcol = nil
+  local trunk = false
+  local dash_before = false
+  local box_seen = false
+  local tag = nil
+  local n = #line
+  while i <= n do
+    local b = line:byte(i)
+    if b == 32 then
+      i = i + 1
+    elseif b >= 0x80 then
+      local j = i
+      -- continuation bytes are 0x80-0xBF; lead bytes are 0xC0+
+      while j < n and line:byte(j + 1) and line:byte(j + 1) >= 0x80
+        and line:byte(j + 1) < 0xC0 do
+        j = j + 1
+      end
+      local ch = line:sub(i, j)
+      box_seen = true
+      if JUNCTION_CHARS[ch] then
+        -- display column (0-based) of the junction: byte positions are not
+        -- display columns when multi-byte fillers precede
+        vcol = vim.str_utfindex(line, i) - 1
+        -- trunk (head/nucleus) iff a ─ lead-in sits left of the junction
+        trunk = dash_before
+      elseif ch == "─" then
+        dash_before = true
+      end
+      i = j + 1
+    elseif line:sub(i, i) == "[" then
+      local tok = line:match("^%[[%w_%-]+%]", i)
+      -- a tag token is margin decoration only when a box glyph precedes it on
+      -- the line; a leading [Tag] on a glyph-free line is content (old DSL)
+      if tok and not tag and box_seen then
+        tag = tok:sub(2, -2)
+        i = i + #tok
+      else
+        break
+      end
+    else
+      break
+    end
+  end
+  return line:sub(1, i - 1), i - 1, vcol, trunk, tag
+end
+M._scan_margin = scan_margin -- test seam
+
+local function has_glyph_run(run)
+  for ch in run:gmatch(".") do
+    if BOX_CHARS[ch] then
+      return true
+    end
+  end
+  return false
+end
+
 --- Split one content line into (tag, text, manual_id).
 ---@param content string leading whitespace already stripped
 ---@return string|nil tag
@@ -125,6 +215,7 @@ function M.parse(lines, opts)
   local stack = {}
   ---@type table<integer, boolean> line_index → manual-ID node
   local manual = {}
+  local stripped = {}
 
   for i = 1, #lines do
     local raw = src[i]
@@ -132,8 +223,32 @@ function M.parse(lines, opts)
       goto continue -- blank: keep line_index mapping intact
     end
 
-    local level = #(raw:match("^ *"))
-    local tag, text, manual_id = split_tag(raw:sub(level + 1))
+    local run, w, vcol, trunk, margin_tag = scan_margin(raw)
+    -- Margin decoration adds exactly one 3-column connector segment per line,
+    -- so glyph-decorated lines carry 3 extra columns; subtracting it unifies
+    -- glyph and glyph-free forms onto the same level scale (and preserves
+    -- arbitrary indentation drift for glyph-free lines). node.level keeps the
+    -- raw column; the stack compares the proxy.
+    local proxy = w - (has_glyph_run(run) and 3 or 0)
+    if proxy < 0 then
+      proxy = 0
+    end
+    -- Horizontal Tree grammar (DESIGN.md): junction-bearing lines take their
+    -- level from the junction column V (display columns; monotonic, so the
+    -- stack rule is safe), minus one when the lead-in glyph makes the line a
+    -- trunk (head) — that is where subordination lives; glyph-free lines keep
+    -- the space proxy.
+    local level = vcol and (vcol - (trunk and 1 or 0)) or proxy
+    local content = select(1, raw:sub(w + 1):gsub("^%s+", ""))
+    local trunk_flag = nil
+    if vcol ~= nil then
+      trunk_flag = trunk
+    end
+    stripped[i] = content
+    local tag, text, manual_id = split_tag(content)
+    if margin_tag then
+      tag = margin_tag
+    end
 
     ---@type discourse.ss.Node
     local node = {
@@ -141,6 +256,7 @@ function M.parse(lines, opts)
       tag = tag,
       text = text,
       level = level,
+      trunk = trunk_flag,
       line_index = i,
       children = {},
     }
@@ -164,15 +280,34 @@ function M.parse(lines, opts)
     ::continue::
   end
 
+  -- Horizontal Tree grammar: a branch root immediately followed by a trunk
+  -- head of shallower-or-equal level is that head's subordinate (case C:
+  -- first clause subordinate to second). A forward stack cannot express
+  -- child-before-parent, so repair the root list here.
+  local final_roots = {}
+  local ri = 1
+  while ri <= #roots do
+    local r = roots[ri]
+    local nxt = roots[ri + 1]
+    if r.trunk == false and nxt and nxt.trunk == true and nxt.level <= r.level then
+      table.insert(nxt.children, 1, r)
+      ri = ri + 1
+    else
+      final_roots[#final_roots + 1] = r
+      ri = ri + 1
+    end
+  end
+  roots = final_roots
+
   M._assign_ids(roots, manual)
 
   -- Normalized line list for downstream renderers (1:1 with input).
   local normalized = {}
   for i = 1, #lines do
-    if src[i]:match("^%s*$") then
+    if stripped[i] and stripped[i]:match("^%s*$") then
       normalized[i] = ""
     else
-      normalized[i] = src[i]:gsub("%s+$", "")
+      normalized[i] = (stripped[i] or ""):gsub("%s+$", "")
     end
   end
 

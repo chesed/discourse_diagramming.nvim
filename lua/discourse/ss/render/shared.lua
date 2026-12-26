@@ -33,11 +33,10 @@ M.MONOFONT = "DejaVu Sans Mono"
 function M.prefixes(res)
   local out = {}
 
-  --- Leading indent column of a node's own source line (res.lines is
-  --- normalized: tabs expanded, so this is the effective indent).
+  --- Leading indent column of a node's own source line (node.level is the
+  --- tab-expanded column, glyph characters included).
   local function indent_of(node)
-    local line = res.lines and res.lines[node.line_index] or ""
-    return #line:match("^ *")
+    return node.level or 0
   end
 
   ---@param node discourse.ss.Node

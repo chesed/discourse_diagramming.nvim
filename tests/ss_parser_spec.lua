@@ -301,6 +301,51 @@ if f then
   check("fixture: no trailing whitespace in normalized lines", not trailing)
 end
 
+-- ── Margin glyph decoration (DESIGN decision 1) ─────────────────────
+-- Literal margin glyphs in the file are decoration: the parser strips the
+-- leading glyph run and reads structure from the remaining scale, so glyphed
+-- and glyph-free sources parse to the same tree.
+local function sig(res)
+  local t = {}
+  for _, n in ipairs(res.roots) do
+    local function walk(node, d)
+      t[#t + 1] = ("%d|%s|%s"):format(d, tostring(n.tag), n.text or "")
+      for _, c in ipairs(node.children) do
+        walk(c, d + 1)
+      end
+    end
+    walk(n, 0)
+  end
+  return table.concat(t, ",")
+end
+local res_glyph = parser.parse({
+  "┌─ [HEAD] root",
+  "│  ├─ [Ground] two spaces",
+  "│  └─ [Ground] two spaces",
+})
+local res_plain = parser.parse({
+  "[HEAD] root",
+  "   [Ground] two spaces",
+  "   [Ground] two spaces",
+})
+check("glyphs: decoration parses same structure as plain", sig(res_glyph) == sig(res_plain),
+  sig(res_glyph) .. " vs " .. sig(res_plain))
+
+-- ── Horizontal Tree grammar (DESIGN.md; writer-consistent margins) ────
+res = parser.parse({ "┌─ alpha", "└─ beta" })
+check("htree: equal pair parses as two roots", #res.roots == 2)
+res = parser.parse({ "─┬─ alpha", " └─ beta" })
+check("htree: trunk/branch subordinates support under head",
+  #res.roots == 1 and res.roots[1].children[1] and res.roots[1].children[1].text == "beta")
+res = parser.parse({ " ┌─ alpha", "─┴─ beta" })
+check("htree: trunk on second line subordinates first under it",
+  #res.roots == 1 and res.roots[1].text == "beta"
+  and res.roots[1].children[1] and res.roots[1].children[1].text == "alpha")
+res = parser.parse({ "─[ACT]┬─ alpha", "      └─[mn]─ beta" })
+check("htree: margin labels become node tags",
+  res.roots[1].tag == "ACT" and res.roots[1].children[1]
+  and res.roots[1].children[1].tag == "mn")
+
 -- ── summary ──────────────────────────────────────────────────────────
 print(("ss_parser_spec: %d passed, %d failed"):format(passes, failures))
 vim.cmd(failures > 0 and "cquit 1" or "qa!")
