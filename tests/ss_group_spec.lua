@@ -121,6 +121,33 @@ check("flow: cancel restores pre-flow buffer", buf_lines(b3)[1] == "a")
 vim.api.nvim_buf_delete(b3, { force = true })
 vim.api.nvim_buf_delete(b2, { force = true })
 
+-- ── float group dialog ────────────────────────────────────────────────
+local b4 = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_lines(b4, 0, -1, false, { "a", "b", "c" })
+group.dialog_open(b4, 1, 2)
+check("dialog: active", group.dialog_active())
+local dbuf = vim.api.nvim_get_current_buf()
+check("dialog: shows selection rows", #vim.api.nvim_buf_get_lines(dbuf, 0, -1, false) == 2)
+local dlines = vim.api.nvim_buf_get_lines(dbuf, 0, -1, false)
+check("dialog: coord corners ┌/└", dlines[1]:match("^┌─ ") ~= nil and dlines[2]:match("^└─ ") ~= nil,
+  vim.inspect(dlines))
+group.dialog_move(1)
+group.dialog_demote()
+dlines = vim.api.nvim_buf_get_lines(dbuf, 0, -1, false)
+check("dialog: demote shifts the cursor line's margin", dlines[2] ~= dlines[1],
+  vim.inspect(dlines))
+group.dialog_confirm()
+check("dialog: confirm closes", not group.dialog_active())
+local l4 = buf_lines(b4)
+check("dialog: confirm writes margins to source",
+  l4[1]:match("^┌") ~= nil and l4[2]:match("^ ") ~= nil
+  and text_col(l4[1], "a") == text_col(l4[2], "b"),
+  vim.inspect(l4))
+group.dialog_open(b4, 1, 2)
+group.dialog_cancel()
+check("dialog: cancel closes without writing", not group.dialog_active())
+vim.api.nvim_buf_delete(b4, { force = true })
+
 -- ── summary ──────────────────────────────────────────────────────────
 print(("ss_group_spec: %d passed, %d failed"):format(passes, failures))
 vim.cmd(failures > 0 and "cquit 1" or "qa!")

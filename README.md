@@ -87,17 +87,23 @@ Available (registered by `plugin/discourse.lua` at startup):
 - `:SSPreview` — toggle the live preview window (re-renders on `TextChanged` / `InsertLeave`)
 - `:SSMode {simple|dual|bracket}` — set the buffer-local render mode (tab completion; no arg reports current)
 - `:SSPickRelation` — relationship picker: place or replace `[Tag]` on the cursor line or across a visual selection; also triggered by `<leader>sr` (config `ss.keymaps.pick_relation`) and by typing `[` at tag position in insert mode
-- `:SSGroup` — group the visual selection into a labeled node with auto-subordination (bottom-up build); keymap `<leader>ss`
-- `:SSUngroup` — drop the grouping header and dedent the selection; keymap `<leader>su`
-
-Relationship vocabularies live in `taxonomy.toml` (default / biblearc / sil);
-switch with `ss.taxonomy`, supply your own file with `ss.taxonomy_file`.
+- `:SSGroup` — bottom-up grouping: on a single line enters the `j`/`k` grow-flow (`j` adds the next line, `k` removes one, `<CR>` confirms, `<Esc>` restores); on a visual range opens the float **group dialog** (`j`/`k` cursor line, `h`/`l` demote/promote prominence, `<CR>` writes back, `<Esc>`/`q` cancels, `g` graduates to the picker)
+- `:SSSubHeadFirst` / `:SSSubHeadLast` — group the selection as a subordinate node with the head on the first / last line
+- `:SSUngroup` — move the selection one level out
 - `:SSExportText` — write the rendered grid to `<name>.txt`
 - `:SSExportHtml` — write the grid inside a `<pre>` block + mono CSS
 - `:SSExportMarkdown` — write the grid inside a fenced code block
 - `:SSExportLatex` — write the grid wrapped in a monospace verbatim environment
 
 All four write **next to the source file** by default; scratch/unamed buffers fall back to `latex.output_dir`.
+
+Relationship vocabularies live in `taxonomy.toml` (default / biblearc / sil);
+switch with `ss.taxonomy`, supply your own file with `ss.taxonomy_file`.
+
+The file itself is the diagram: the left margin carries the Horizontal Tree
+grammar (lead-in, junction glyphs, `[TAG]`, dash fill — see DESIGN.md). The
+grouping commands maintain those margins; alignment is compact-left /
+aligned-right by construction.
 
 Planned (milestone 1.5):
 

@@ -328,4 +328,172 @@ function M.flow_active()
   return flow ~= nil
 end
 
+-- ── float group dialog ─────────────────────────────────────────────────
+-- :SSGroupDialog opens a float listing the selection with live margins;
+-- per-line prominence adjusts in-dialog (h/l), j/k moves the cursor line,
+-- <CR> writes back, <Esc>/q cancels, g graduates the current line to the
+-- label dialog (relationship picker).
+
+---@type { src: integer, first: integer, last: integer, entries: table[], buf: integer, win: integer, cur: integer }|nil
+local dlg = nil
+
+--- Render the dialog buffer from dlg.entries (selection rows only).
+local function dialog_render()
+  if not dlg then
+    return
+  end
+  local lines = {}
+  for idx = dlg.first, dlg.last do
+    local e = dlg.entries[idx]
+    lines[#lines + 1] = e and writer.layout_line(e, writer_target(dlg.entries)) or ""
+  end
+  local buf = dlg.buf
+  vim.bo[buf].modifiable = true
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].modifiable = false
+end
+
+--- Open the group dialog over rows [first, last] of `src_buf`.
+---@param src_buf integer
+---@param first integer
+---@param last integer
+function M.dialog_open(src_buf, first, last)
+  if dlg then
+    M.dialog_cancel()
+  end
+  local entries = M.entries(src_buf)
+  -- coord corners for the selection so the dialog shows the group shape
+  local run, total = {}, 0
+  for idx = first, last do
+    local e = entries[idx]
+    if e and e.role == "coord" then
+      run[#run + 1] = idx
+      total = #run
+    else
+      for i2, r2 in ipairs(run) do
+        if entries[r2] then
+          entries[r2].glyph = coord_glyph(i2, total)
+        end
+      end
+      run, total = {}, 0
+    end
+  end
+  for i2, r2 in ipairs(run) do
+    if entries[r2] then
+      entries[r2].glyph = coord_glyph(i2, total)
+    end
+  end
+  dlg = {
+    src = src_buf,
+    first = first,
+    last = last,
+    entries = entries,
+    cur = first,
+    buf = vim.api.nvim_create_buf(false, true),
+    win = nil,
+  }
+  vim.bo[dlg.buf].buftype = "nofile"
+  vim.bo[dlg.buf].bufhidden = "wipe"
+  vim.bo[dlg.buf].swapfile = false
+  local width = math.min(vim.o.columns - 4, 72)
+  local height = math.min(vim.o.lines - 4, last - first + 1)
+  dlg.win = vim.api.nvim_open_win(dlg.buf, true, {
+    relative = "editor",
+    row = math.floor((vim.o.lines - height) / 2),
+    col = math.floor((vim.o.columns - width) / 2),
+    width = width,
+    height = height,
+    style = "minimal",
+    border = "rounded",
+    title = " discourse group ",
+  })
+  dialog_render()
+
+  local opt = { buffer = dlg.buf, nowait = true }
+  vim.keymap.set("n", "j", function() M.dialog_move(1) end, opt)
+  vim.keymap.set("n", "k", function() M.dialog_move(-1) end, opt)
+  vim.keymap.set("n", "l", function() M.dialog_promote() end, opt)
+  vim.keymap.set("n", "h", function() M.dialog_demote() end, opt)
+  vim.keymap.set("n", "<CR>", function() M.dialog_confirm() end, opt)
+  vim.keymap.set("n", "<Esc>", function() M.dialog_cancel() end, opt)
+  vim.keymap.set("n", "q", function() M.dialog_cancel() end, opt)
+  vim.keymap.set("n", "g", function()
+    local picker = require("discourse.ss.picker")
+    picker.pick({ first_row = dlg.cur, last_row = dlg.cur })
+  end, opt)
+end
+
+--- Move the dialog cursor line (dir 1/-1).
+---@param dir integer
+function M.dialog_move(dir)
+  if not dlg then
+    return
+  end
+  dlg.cur = math.max(dlg.first, math.min(dlg.last, dlg.cur + dir))
+end
+
+--- Raise the cursor line's depth one level (promote).
+function M.dialog_promote()
+  if not dlg then
+    return
+  end
+  local e = dlg.entries[dlg.cur]
+  if e then
+    e.depth = math.max(0, e.depth - 1)
+    dialog_render()
+  end
+end
+
+--- Lower the cursor line's depth one level (demote).
+function M.dialog_demote()
+  if not dlg then
+    return
+  end
+  local e = dlg.entries[dlg.cur]
+  if e then
+    e.depth = e.depth + 1
+    dialog_render()
+  end
+end
+
+--- Write the dialog state back to the source buffer and close.
+function M.dialog_confirm()
+  if not dlg then
+    return
+  end
+  local lines = {}
+  for idx = dlg.first, dlg.last do
+    local e = dlg.entries[idx]
+    lines[#lines + 1] = e and writer.layout_line(e, writer_target(dlg.entries)) or ""
+  end
+  vim.api.nvim_buf_set_lines(dlg.src, dlg.first - 1, dlg.last, false, lines)
+  M.dialog_close()
+end
+
+--- Close the dialog without writing.
+function M.dialog_cancel()
+  M.dialog_close()
+end
+
+local function dialog_close()
+  if not dlg then
+    return
+  end
+  local win, buf = dlg.win, dlg.buf
+  dlg = nil
+  if win and vim.api.nvim_win_is_valid(win) then
+    pcall(vim.api.nvim_win_close, win, true)
+  end
+  if buf and vim.api.nvim_buf_is_valid(buf) then
+    pcall(vim.api.nvim_buf_delete, buf, { force = true })
+  end
+end
+
+M.dialog_close = dialog_close
+
+---@return boolean
+function M.dialog_active()
+  return dlg ~= nil
+end
+
 return M

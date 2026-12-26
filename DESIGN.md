@@ -116,9 +116,8 @@ grouping commands. Old fixtures regenerate via the commands.
 
 ## Implementation chunks (master)
 
-1. **Parser**: strip margin-glyph runs; level proxy = run width / 3; spec.
-2. **Glyph writer**: grouping ops maintain the margin glyph column (write/repair
-   on group/ungroup, on save, and via :SSRefresh).
-3. **Group dialog**: float, per-line prominence, Enter/Esc/graduate keys.
-4. **j/k single-line flow**; **label dialog** (pairs, order swap).
-5. **Prominence ↔ attach rule** wiring; ungroup; specs.
+1. **Parser**: strip margin-glyph runs; level proxy = run width / 3; spec. — done (a69c304)
+2. **Glyph writer**: grouping ops maintain the margin glyph column (write/repair on group/ungroup, on save, and via :SSRefresh). — done as writer.lua + group.lua (bd4044c); :SSRefresh repair not yet built
+3. **Group dialog**: float, per-line prominence, Enter/Esc/graduate keys. — done (chunk 5)
+4. **j/k single-line flow**; **label dialog** (pairs, order swap). — flow done (bbf0766); label dialog = :SSPickRelation; order swap pending
+5. **Prominence ↔ attach rule** wiring; ungroup; specs. — ungroup + modes done; attach-rule wiring pending

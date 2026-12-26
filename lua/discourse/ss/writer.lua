@@ -55,8 +55,10 @@ function M.layout_line(entry, target)
       chars[v + 1 + i] = s:sub(i, i)
     end
   end
-  for c = margin_end(entry), target - 2 do
-    chars[c + 1] = "─"
+  if entry.glyph or entry.tag then
+    for c = margin_end(entry), target - 2 do
+      chars[c + 1] = "─"
+    end
   end
   -- column target-1 stays a space: the single gap before text
   return table.concat(chars) .. (entry.text or "")

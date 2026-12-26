@@ -46,9 +46,9 @@ vim.api.nvim_create_user_command("SSGroup", function(cmd)
   if first == last then
     require("discourse.ss.group").flow_start(0, first)
   else
-    require("discourse.ss.group").apply(0, first, last, "equal")
+    require("discourse.ss.group").dialog_open(0, first, last)
   end
-end, { desc = "Group the selection into an equal-prominence node (single line: j/k flow)", range = true })
+end, { desc = "Group the selection (single line: j/k flow; range: group dialog)", range = true })
 
 vim.api.nvim_create_user_command("SSSubHeadFirst", function()
   local first, last = require("discourse.ss.group").selection_range()
