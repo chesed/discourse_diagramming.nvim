@@ -42,12 +42,24 @@ vim.api.nvim_create_user_command("SSPickRelation", function(cmd)
 end, { desc = "Open the relationship picker", range = true })
 
 vim.api.nvim_create_user_command("SSGroup", function(cmd)
-  require("discourse.ss.group").pick_and_group(cmd)
-end, { desc = "Group the selection into a labeled node (auto-subordinates)", range = true })
+  local first, last = require("discourse.ss.group").selection_range()
+  require("discourse.ss.group").apply(0, first, last, "equal")
+end, { desc = "Group the selection into an equal-prominence node", range = true })
 
-vim.api.nvim_create_user_command("SSUngroup", function(cmd)
-  require("discourse.ss.group").ungroup_current(cmd)
-end, { desc = "Drop the grouping header and dedent the selection", range = true })
+vim.api.nvim_create_user_command("SSSubHeadFirst", function()
+  local first, last = require("discourse.ss.group").selection_range()
+  require("discourse.ss.group").apply(0, first, last, "head-first")
+end, { desc = "Group the selection: first line is the head, rest subordinate below" })
+
+vim.api.nvim_create_user_command("SSSubHeadLast", function()
+  local first, last = require("discourse.ss.group").selection_range()
+  require("discourse.ss.group").apply(0, first, last, "head-last")
+end, { desc = "Group the selection: last line is the head, rest subordinate above" })
+
+vim.api.nvim_create_user_command("SSUngroup", function()
+  local first, last = require("discourse.ss.group").selection_range()
+  require("discourse.ss.group").apply(0, first, last, "ungroup")
+end, { desc = "Move the selection one level out", range = true })
 
 for _, kind in ipairs({ "text", "html", "markdown", "latex" }) do
   local name = "SSExport" .. kind:sub(1, 1):upper() .. kind:sub(2)
