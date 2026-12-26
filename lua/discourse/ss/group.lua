@@ -246,14 +246,21 @@ function M.apply(bufnr, first, last, mode)
   return true
 end
 
---- Resolve the target rows for a command: visual marks when in visual mode,
---- otherwise the cursor line.
+--- Resolve the target rows for a command. Visual mode uses the live marks;
+--- Normal mode reuses the last visual selection (the marks survive the mode
+--- change that typing ":" causes), falling back to the cursor line.
 ---@return integer first
 ---@return integer last
 function M.selection_range()
   local mode = vim.fn.mode()
+  local a = vim.fn.line("'<")
+  local b = vim.fn.line("'>")
+  local n = vim.api.nvim_buf_line_count(0)
   if mode:match("[vV\022]") then
-    return vim.fn.line("'<"), vim.fn.line("'>")
+    return a, b
+  end
+  if a > 0 and b >= a and b <= n and a <= n then
+    return a, b
   end
   local row = vim.fn.line(".")
   return row, row
@@ -297,6 +304,10 @@ function M.flow_start(bufnr, row)
   }
   flow_keys(bufnr, true)
   M.apply(bufnr, flow.first, flow.last, "equal")
+  vim.notify(
+    "ss group flow: j grows, k shrinks, <CR> confirms, <Esc> cancels",
+    vim.log.levels.INFO
+  )
 end
 
 --- Grow or shrink the flowing group (dir 1 = include next line, -1 = previous).

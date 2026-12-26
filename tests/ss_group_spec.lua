@@ -161,6 +161,20 @@ check("refresh: re-emit is idempotent", buf_lines(b5)[1] == l5[1] and buf_lines(
   vim.inspect(buf_lines(b5)))
 vim.api.nvim_buf_delete(b5, { force = true })
 
+-- ── selection_range reuses the last visual selection ──────────────────
+local b6 = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_lines(b6, 0, -1, false, { "a", "b", "c", "d" })
+vim.api.nvim_set_current_buf(b6)
+vim.api.nvim_buf_set_mark(b6, "<", 1, 0, {})
+vim.api.nvim_buf_set_mark(b6, ">", 3, 0, {})
+local f6, l6 = group.selection_range()
+check("selection_range: marks reused in normal mode", f6 == 1 and l6 == 3, f6 .. "," .. l6)
+vim.api.nvim_buf_set_mark(b6, "<", 2, 0, {})
+vim.api.nvim_buf_set_mark(b6, ">", 2, 0, {})
+f6, l6 = group.selection_range()
+check("selection_range: single-line visual selection", f6 == 2 and l6 == 2, f6 .. "," .. l6)
+vim.api.nvim_buf_delete(b6, { force = true })
+
 -- ── summary ──────────────────────────────────────────────────────────
 print(("ss_group_spec: %d passed, %d failed"):format(passes, failures))
 vim.cmd(failures > 0 and "cquit 1" or "qa!")
