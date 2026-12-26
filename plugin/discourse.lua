@@ -43,8 +43,12 @@ end, { desc = "Open the relationship picker", range = true })
 
 vim.api.nvim_create_user_command("SSGroup", function(cmd)
   local first, last = require("discourse.ss.group").selection_range()
-  require("discourse.ss.group").apply(0, first, last, "equal")
-end, { desc = "Group the selection into an equal-prominence node", range = true })
+  if first == last then
+    require("discourse.ss.group").flow_start(0, first)
+  else
+    require("discourse.ss.group").apply(0, first, last, "equal")
+  end
+end, { desc = "Group the selection into an equal-prominence node (single line: j/k flow)", range = true })
 
 vim.api.nvim_create_user_command("SSSubHeadFirst", function()
   local first, last = require("discourse.ss.group").selection_range()

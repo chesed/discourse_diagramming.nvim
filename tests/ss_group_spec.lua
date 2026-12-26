@@ -94,6 +94,33 @@ check("n-ary coord: ┌ ├ └ corners",
 
 vim.api.nvim_buf_delete(buf, { force = true })
 
+-- ── j/k grow flow ────────────────────────────────────────────────────
+local b2 = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_lines(b2, 0, -1, false, { "a", "b", "c" })
+group.flow_start(b2, 1)
+check("flow: active", group.flow_active())
+group.flow_extend(1)
+local l = buf_lines(b2)
+check("flow: j grows with following line", l[1]:match("^┌─ ") ~= nil and l[2]:match("^└─ ") ~= nil,
+  vim.inspect(l))
+group.flow_extend(1)
+l = buf_lines(b2)
+check("flow: j again adds middle member", l[2]:match("^├─ ") ~= nil and l[3]:match("^└─ ") ~= nil,
+  vim.inspect(l))
+group.flow_extend(-1)
+l = buf_lines(b2)
+check("flow: k shrinks back", l[3] == "c", vim.inspect(l))
+group.flow_confirm()
+check("flow: confirm clears flow", not group.flow_active())
+local b3 = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_lines(b3, 0, -1, false, { "a", "b", "c" })
+group.flow_start(b3, 1)
+group.flow_extend(1)
+group.flow_cancel()
+check("flow: cancel restores pre-flow buffer", buf_lines(b3)[1] == "a")
+vim.api.nvim_buf_delete(b3, { force = true })
+vim.api.nvim_buf_delete(b2, { force = true })
+
 -- ── summary ──────────────────────────────────────────────────────────
 print(("ss_group_spec: %d passed, %d failed"):format(passes, failures))
 vim.cmd(failures > 0 and "cquit 1" or "qa!")

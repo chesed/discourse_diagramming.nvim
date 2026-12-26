@@ -164,8 +164,8 @@ function M.apply(bufnr, first, last, mode)
     end
   end
 
-  -- junction glyphs: coord groups by position; support by position+direction;
-  -- trunk by support direction
+  -- junction glyphs within the selection: coord groups by position; support by
+  -- position+direction; trunk by support direction
   local coord_run, coord_total = {}, 0
   local function flush_coord()
     for idx, i in ipairs(coord_run) do
@@ -186,7 +186,7 @@ function M.apply(bufnr, first, last, mode)
     support_run, support_total = {}, 0
   end
   local trunk_below = mode == "head-first"
-  for idx = 1, #lines do
+  for _, idx in ipairs(sel) do
     local e = entries[idx]
     if e and e.role == "coord" then
       coord_run[#coord_run + 1] = idx
@@ -203,20 +203,19 @@ function M.apply(bufnr, first, last, mode)
   end
   flush_coord()
   flush_support()
-  for idx, e in pairs(entries) do
+  for _, idx in ipairs(sel) do
+    local e = entries[idx]
     if e and e.role == "trunk" then
       e.glyph = trunk_glyph(trunk_below)
     end
   end
 
-  -- re-emit the buffer
-  local out = {}
-  for idx = 1, #lines do
-    local e = entries[idx]
-    if e then
-      out[#out + 1] = writer.layout_line(e, writer_target(entries))
-    else
-      out[#out + 1] = lines[idx]
+  -- re-emit only the selection; other lines keep their existing margins
+  local out = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  local target = writer_target(entries)
+  for _, idx in ipairs(sel) do
+    if entries[idx] then
+      out[idx] = writer.layout_line(entries[idx], target)
     end
   end
   vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, out)
@@ -234,6 +233,99 @@ function M.selection_range()
   end
   local row = vim.fn.line(".")
   return row, row
+end
+
+-- ── single-line grow-flow (j/k) ───────────────────────────────────────
+-- :SSGroup on one line enters a flow: j grows the group with the following
+-- line, k with the previous; <CR> confirms, <Esc> restores the pre-flow
+-- buffer. Each keypress re-emits the group margins live.
+
+---@type { bufnr: integer, snapshot: string[], first: integer, last: integer }|nil
+local flow = nil
+
+local function flow_keys(bufnr, on)
+  local opt = { buffer = bufnr, nowait = true }
+  if on then
+    vim.keymap.set("n", "j", function() M.flow_extend(1) end, opt)
+    vim.keymap.set("n", "k", function() M.flow_extend(-1) end, opt)
+    vim.keymap.set("n", "<CR>", function() M.flow_confirm() end, opt)
+    vim.keymap.set("n", "<Esc>", function() M.flow_cancel() end, opt)
+  else
+    pcall(vim.keymap.del, "n", "j", opt)
+    pcall(vim.keymap.del, "n", "k", opt)
+    pcall(vim.keymap.del, "n", "<CR>", opt)
+    pcall(vim.keymap.del, "n", "<Esc>", opt)
+  end
+end
+
+--- Enter the grow-flow at `row` of `bufnr`.
+---@param bufnr integer
+---@param row integer
+function M.flow_start(bufnr, row)
+  if flow then
+    M.flow_confirm()
+  end
+  flow = {
+    bufnr = bufnr,
+    snapshot = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false),
+    first = row,
+    last = row,
+  }
+  flow_keys(bufnr, true)
+  M.apply(bufnr, flow.first, flow.last, "equal")
+end
+
+--- Grow or shrink the flowing group (dir 1 = include next line, -1 = previous).
+---@param dir integer
+function M.flow_extend(dir)
+  if not flow then
+    return
+  end
+  local n = vim.api.nvim_buf_line_count(flow.bufnr)
+  local prev_last = flow.last
+  local next_last = flow.last + dir
+  if next_last < flow.first then
+    next_last = flow.first
+  end
+  if next_last > n then
+    next_last = n
+  end
+  flow.last = next_last
+  M.apply(flow.bufnr, flow.first, flow.last, "equal")
+  if next_last < prev_last then
+    -- shrunk-away lines revert to their pre-flow state
+    local lines = vim.api.nvim_buf_get_lines(flow.bufnr, 0, -1, false)
+    for idx = next_last + 1, prev_last do
+      if flow.snapshot[idx] ~= nil then
+        lines[idx] = flow.snapshot[idx]
+      end
+    end
+    vim.api.nvim_buf_set_lines(flow.bufnr, 0, -1, false, lines)
+  end
+end
+
+--- Leave the flow keeping the current margins.
+function M.flow_confirm()
+  if not flow then
+    return
+  end
+  flow_keys(flow.bufnr, false)
+  flow = nil
+end
+
+--- Leave the flow restoring the pre-flow buffer.
+function M.flow_cancel()
+  if not flow then
+    return
+  end
+  vim.api.nvim_buf_set_lines(flow.bufnr, 0, -1, false, flow.snapshot)
+  flow_keys(flow.bufnr, false)
+  flow = nil
+end
+
+---@return boolean
+function M.flow_active()
+  return flow ~= nil
 end
 
 return M
