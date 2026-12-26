@@ -73,8 +73,10 @@ Each renderer exposes `render_unicode(ast, opts)` (`string[]`) and `render_latex
 ### 1.7 Structural grouping — bottom-up build (`lua/discourse/ss/group.lua`)
 Redesign chunks 1-6 landed 2026-12-25 (see DESIGN.md for the formal grammar):
 margin-grammar parser (V/trunk), margin writer, group/ungroup/subordinate
-modes, j/k grow-flow, float group dialog, order swap, :SSRefresh. Pending:
-attach-rule wiring from the picker, phrase module (Milestone 2).
+modes, j/k grow-flow, float group dialog, order swap, :SSRefresh. Plus
+2026-12-26: `:SSGroup` honours the last visual selection from normal mode
+(marks-based `selection_range`, 29c65c0). Pending: attach-rule wiring from
+the picker.
 - [x] `:SSGroup` / `<leader>ss`: visual selection → relationship picker → one-undo reshape (grouping line inserted, selection indented per attach rule).
 - [x] `:SSUngroup` / `<leader>su`: drop the grouping header, dedent the selection.
 - [x] Attach rule: relation `attach` > nearest category `attach` > `child-of-previous`; rules `root` / `sibling` / `child-of-previous`; anchor = last non-blank line before the selection; selection starting a block groups root-level.
@@ -86,7 +88,7 @@ attach-rule wiring from the picker, phrase module (Milestone 2).
 - [x] `lua/discourse/ss/init.lua` & `plugin/discourse.lua` — wire commands:
   - [x] `:SSPreview`
   - [x] `:SSMode {simple|dual|bracket}` (with tab completion)
-  - [ ] `:SSPickRelation` (lands with 1.4)
+  - [x] `:SSPickRelation` (lands with 1.4)
   - [x] `:SSExportText` / `:SSExportHtml` / `:SSExportMarkdown` / `:SSExportLatex` (registered by `plugin/discourse.lua`)
 - [x] Enforce mode precedence: env option flag (`\begin{discourse-ss}[mode=...]`) > buffer-local override (`:SSMode`) > `setup()` default.
 - [x] End-to-end smoke check on `examples/col1_15-20.discourse` across all 3 modes (Unicode preview + PDF export).

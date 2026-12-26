@@ -1,15 +1,22 @@
 *discourse.txt*  Exegetical & discourse diagramming for Neovim
 
 Author: chesed                                 |discourse-author|
-Module: ss (Semantic Structure Analysis)          |discourse-dsl|
+Modules: ss (Semantic Structure), phrase (thought-flow phrasing)
 
 ==============================================================================
 INTRODUCTION                                                          *discourse*
 
-discourse_diagramming.nvim renders exegetical discourse diagrams from an
-indentation-and-tag DSL. The canonical artifact is a pre-aligned Unicode
-character grid; every export wraps that grid, so what you read in the editor,
-what lands on disk, and what embeds in your documents are the same bytes.
+discourse_diagramming.nvim renders exegetical discourse diagrams from plain
+text. The file IS the diagram: the left margin carries the Horizontal Tree
+grammar (tree glyphs, [TAG] labels, dash fill) while you edit; the grouping
+commands maintain those margins, so nothing is hand-aligned. Authoring is
+bottom-up — units first, grouping second, labeling last or never — and you
+never need to know the final shape of a diagram upfront.
+
+The canonical artifact is a pre-aligned Unicode character grid; every export
+wraps that grid, so what you read in the editor, what lands on disk, and what
+embeds in your documents are the same bytes. Any text buffer is a valid source:
+no GUI, no dedicated file type required.
 
 Three render modes:                                      *discourse-modes*
   simple    right-indented tree (├─ / │ / └─ connectors)
@@ -71,13 +78,33 @@ COMMANDS                                                         *discourse-comm
     stay literal). The picker lists the active vocabulary plus a
     "+ New tag" entry; ad-hoc tags merge session-only.
 
-:ssgroup / :ssungroup                                           *:SSGroup* *:SSUngroup*
-    Bottom-up structural build, Biblearc-style: select the lines forming a
-    constituent, apply a relationship (:SSGroup or <leader>ss) and the buffer
-    reshapes in one undo step — an empty grouping line [Tag] is inserted
-    above the selection and the selection indents per the relationship's
-    attach rule (relation > category > default; see taxonomy.toml).
-    :SSUngroup (<leader>su) drops the grouping header and dedents.
+:ssgroup                                                          *:SSGroup*
+    Bottom-up structural build, keyboard-only, one undo step.
+      - cursor on a single line: enters the grow-flow — j grows the group
+        with the following line, k shrinks it, <CR> confirms, <Esc> cancels.
+      - visual selection (N>1 lines): opens the float group dialog — j/k move
+        the cursor line, h/l demote/promote per-line prominence, <CR> writes
+        back, <Esc>/q cancels, g graduates to the relationship picker.
+    The last visual selection is reused when you type ':' from visual mode
+    (Neovim leaves visual mode on ':', so the marks are the source of truth).
+
+:sssubheadfirst / :sssubheadlast                  *:SSSubHeadFirst* *:SSSubHeadLast*
+    Group the selection as a subordinate node with the head on the first /
+    last line; the rest indents beneath per the attach rule.
+
+:ssswaphead                                                      *:SSSwapHead*
+    Exchange head/support roles between the selection's end lines (the
+    Biblearc double-arrow order swap).
+
+:ssungroup                                                        *:SSUngroup*
+    Move the selection one level out (inverse of grouping).
+
+:ssrefresh                                                        *:SSRefresh*
+    Re-emit the buffer's margins from its parsed structure — repairs the
+    margin grammar after hand edits.
+
+:SSGroup / :SSUngroup apply the taxonomy attach rule (relation > category >
+default; see taxonomy.toml) when reshaping prominence.
 
 TAXONOMY                                                       *discourse-taxonomy*
 
@@ -86,22 +113,36 @@ Relationship vocabularies live in taxonomy.toml: named vocabularies
 tree plus its relationship tags. Switch with ss.taxonomy; override with
 ss.taxonomy_file. The picker and :SSGroup read the active vocabulary.
 
-### Phrase commands
+==============================================================================
+PHRASE                                                        *discourse-phrase*
 
-The `phrase` module works on plain-text buffers (keymaps from
-`config phrase.keymaps`, commands registered by `require("discourse").setup`):
+The phrase module works on plain-text buffers: block-level operations for
+thought-flow phrasing. Commands and keymaps are registered by
+require("discourse").setup from resolved config (phrase.keymaps; set any key
+to "" to disable it):
 
-- `:PhraseIndent` / `:PhraseOutdent` — shift the phrase block under the cursor
-  by one `shiftwidth` step (batched; one undo entry)
-- `:PhraseMoveUp` / `:PhraseMoveDown` — rotate the block one line; the cursor
-  keeps its column
-- `:PhraseBreak` — break the cursor line and return to Normal mode
-- `:PhraseNextPunct` / `:PhrasePrevPunct` — jump to the character after the
-  next / before the previous punctuation (`searchpos`, safe no-match)
-- `:PhraseConnector` — picker over `phrase.connectors`; insertion guards
-  duplicates
-- `:PhraseClean` — join, optionally strip digits (`phrase.clean.strip_digits`),
-  split on `phrase.clean.split_on`, trim
+:phraseindent / :phraseoutdent                *:PhraseIndent* *:PhraseOutdent*
+    Shift the phrase block under the cursor by one shiftwidth step (batched;
+    one undo entry). Defaults: <leader>pi / <leader>po.
+
+:phasemoveup / :phasemovedown                        *:PhraseMoveUp* *:PhraseMoveDown*
+    Rotate the block one line; the cursor keeps its column. Defaults:
+    <leader>pu / <leader>pd.
+
+:phrasebreak                                                      *:PhraseBreak*
+    Break the cursor line and return to Normal mode. Default: <leader>ps.
+
+:phasenextpunct / :phraseprevpunct          *:PhraseNextPunct* *:PhrasePrevPunct*
+    Jump to the character after the next / before the previous punctuation
+    (phrase.punct; searchpos, safe no-match). Defaults: <leader>pf / <leader>pb.
+
+:phraseconnector                                                *:PhraseConnector*
+    Picker over phrase.connectors; insertion guards duplicates. Default:
+    <leader>pc.
+
+:phaseclean                                                    *:PhraseClean*
+    Join the buffer, optionally strip verse numbers (phrase.clean.strip_digits),
+    split on phrase.clean.split_on, trim. Default: <leader>pclean.
 
 ==============================================================================
 CONFIGURATION                                                     *discourse-config*
@@ -116,8 +157,17 @@ CONFIGURATION                                                     *discourse-con
       ss = {
         enabled = true,
         mode = "simple",              -- "simple" | "dual" | "bracket"
-        keymaps = { pick_relation = "<leader>sr" },
-        relationships = { ... },      -- merge-by-tag into the default taxonomy
+        taxonomy = "default",          -- active vocabulary (default|biblearc|sil)
+        taxonomy_file = nil,           -- override path to your taxonomy.toml
+        keymaps = { pick_relation = "<leader>sr", group = "<leader>ss", ungroup = "<leader>su" },
+        relationships = { ... },       -- merge-by-tag into the active vocabulary
+      },
+      phrase = {
+        enabled = true,
+        punct = "[.,!?;:]",            -- punctuation-jump pattern
+        clean = { strip_digits = true, split_on = "[.,!?;:]" },
+        connectors = { "->", "[because]", ... },
+        keymaps = { indent = "<leader>pi", ... },  -- "" disables a keymap
       },
     })
 -
@@ -128,8 +178,8 @@ Purpose, Explanation, Restatement, Concession, Contraexpectation.
 ==============================================================================
 ABOUT                                                                *discourse-author*
 
-See PLANS.md for the roadmap and AGENTS.md for architecture. The Unicode grid
-is the canonical artifact; LaTeX is an output container, never a layout
-engine.
+See PLANS.md for the roadmap, DESIGN.md for the formal Horizontal Tree margin
+grammar, and AGENTS.md for architecture. The Unicode grid is the canonical
+artifact; LaTeX is an output container, never a layout engine.
 
 vim:tw=78:ts=8:ft=help:norl:

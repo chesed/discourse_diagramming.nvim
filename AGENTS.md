@@ -18,9 +18,19 @@ migrated into the unified layout (`lua/discourse/ss/`, `lua/discourse/util/`,
 `examples/col1_15-20.discourse`) and removed. The phrase backlog that lived in
 `phrase-nvim/nextsteps.md` now lives in PLANS.md (Milestone 2).
 
-Still pending: `plugin/discourse.lua` and `lua/discourse/phrase/` (Milestones 1.5/2),
-and `doc/discourse.txt` help (Milestone 1.5). The user's dual-mode reference screenshot
-sits untracked at the repo root (`Screenshot_*.png`).
+Status (2026-12-26): Milestone 1 (`ss`) feature-complete, including the 2026-12
+margin-grammar redesign (Horizontal Tree grammar — see DESIGN.md): glyph-tolerant
+parser, margin writer, group/ungroup/subordinate/swap/refresh commands, j/k
+grow-flow, float group dialog, TOML vocabularies (`taxonomy.toml`). Milestone 2
+(`phrase`) stabilized: batched block ops, tab-aware ranges, configurable clean,
+setup()-registered keymaps. All six test suites green (parser 65, render 70,
+group 30, picker 32, phrase 22, toml 15). Commits are local until the user pushes.
+
+Still pending (user-owned / deferred): attach-rule wiring from the picker into
+subordination direction, SIL vocabulary review, Milestone 3 polish (stylua/
+luacheck/CI), and the long-term LaTeX/Markdown input-surface vision. Untracked
+leftovers intentionally kept: `Screenshot_*.png` reference, `examples/*.md` /
+`examples/*.tex` export artifacts.
 
 ---
 
@@ -31,46 +41,56 @@ All Lua code lives under `lua/discourse/` to avoid Neovim `package.path` collisi
 ```text
 discourse_diagramming.nvim/
 ├── AGENTS.md                        # This file
-├── README.md                        # Unified plugin docs (lazy.nvim spec, modules)
-├── .gitignore                       # Ignore *.aux, *.log, *.pdf, *.swp, .swap/
-├── ssa-neovim-plugin-spec.md        # Authoritative spec for the ss module (uses `ssa` naming; implement as `ss`)
-├── PLANS.md                         # Feature roadmap and completion criteria (ss first)
-├── doc/                             # :help documentation (later)
+├── README.md                         # Unified plugin docs (lazy.nvim spec, modules, philosophy)
+├── DESIGN.md                         # Horizontal Tree margin grammar & grouping interaction model
+├── .gitignore                        # Ignore *.aux, *.log, *.pdf, *.swp, .swap/
+├── ssa-neovim-plugin-spec.md          # Authoritative spec for the ss module (uses `ssa` naming; implement as `ss`)
+├── PLANS.md                           # Feature roadmap and completion criteria
+├── taxonomy.toml                      # Relationship vocabularies: default / biblearc / sil
+├── doc/
+│   └── discourse.txt                  # :help discourse (commands, DSL, phrase, configuration)
 ├── examples/
-│   └── col1_15-20.discourse                # Moved from semantic/example.bracketing
+│   └── *.discourse                    # Fixtures (col1_15-20, 2pet3_8-10, ...)
 ├── plugin/
-│   └── discourse.lua                # Minimal command/bootstrap registration (no hardcoded keymaps)
+│   └── discourse.lua                  # Minimal command/bootstrap registration (no hardcoded keymaps)
 ├── lua/
 │   └── discourse/
-│       ├── init.lua                 # Public API: setup(opts), loads enabled modules
-│       ├── config.lua               # Shared defaults (latex compiler, viewer, output_dir, indent)
-│       ├── util/                    # Shared helpers used across modules
-│       │   ├── env.lua              # Active-block detection (\begin{discourse-ss}, ```discourse-ss fences)
-│       │   ├── indent.lua           # Tab expansion, indent measurement, stack helpers
-│       │   ├── latex.lua            # LaTeX escaping, async compilation, PDF viewer launch
-│       │   ├── picker.lua           # Reusable vim.ui.select wrapper (Telescope/Snacks compatible)
-│       │   └── preview.lua          # Reusable live float/split preview buffer manager
-│       ├── ss/                      # Module 1: Semantic Structure Analysis (priority #1)
-│       │   ├── init.lua             # setup(opts), commands (:SSPreview, :SSMode, :SSPickRelation, :SSExport*)
-│       │   ├── config.lua           # Default mode ("simple"|"dual"|"bracket") & relationship taxonomy
-│       │   ├── parser.lua           # Indentation AST builder (empty grouping nodes, multi-root, auto-IDs, bullet normalization)
-│       │   ├── export.lua           # Export wrappers over the grid: text / html / markdown / latex-verbatim
-│       │   ├── picker.lua           # Relationship picker & inline [Tag] insert/replace
-│       │   ├── preview.lua          # TextChanged / InsertLeave live preview wiring
+│       ├── init.lua                   # Public API: setup(opts), wires ss + phrase
+│       ├── config.lua                 # Shared defaults (latex, ss, phrase keymaps/punct/clean/connectors)
+│       ├── taxonomy.lua               # Vocabulary load/activation, category tree, attach resolution
+│       ├── util/                      # Shared helpers used across modules
+│       │   ├── env.lua                # Active-block detection (\begin{discourse-ss}, ```discourse-ss fences)
+│       │   ├── indent.lua             # Tab expansion, indent measurement (pure, testable)
+│       │   ├── latex.lua              # LaTeX escaping, async compilation, PDF viewer launch
+│       │   ├── picker.lua             # Reusable vim.ui.select wrapper (Telescope/Snacks compatible)
+│       │   ├── preview.lua            # Reusable live float/split preview buffer manager
+│       │   └── toml.lua               # Minimal TOML subset reader (headers, array-of-tables, strings)
+│       ├── ss/                        # Module 1: Semantic Structure Analysis
+│       │   ├── init.lua               # Mode resolution, buffer parsing, :SSExport* dispatch
+│       │   ├── config.lua             # DEPRECATED relationship shims → discourse.taxonomy
+│       │   ├── parser.lua             # Margin-grammar AST builder (V/trunk, space-proxy, auto-IDs)
+│       │   ├── writer.lua             # Margin layout: compact-left / aligned-right emission
+│       │   ├── group.lua              # Group modes (equal/head-first/head-last/ungroup/swap/refresh),
+│       │   │                          # j/k grow-flow, float group dialog, selection_range (marks)
+│       │   ├── export.lua             # Export wrappers over the grid: text / html / markdown / latex-verbatim
+│       │   ├── picker.lua             # Relationship picker & inline [Tag] insert/replace
+│       │   ├── preview.lua            # TextChanged / InsertLeave live preview wiring
 │       │   └── render/
-│       │       ├── shared.lua       # Shared tree-connector prefixes + verbatim LaTeX wrap
-│       │       ├── simple.lua       # Mode 1: right-indented tree (Unicode + verbatim LaTeX)
-│       │       ├── dual.lua         # Mode 2: paired-row 2-column display (Unicode + verbatim LaTeX)
-│       │       └── bracket.lua      # Mode 3: Biblearc left-bracketing (Unicode; TikZ backend deferred)
-│       └── phrase/                  # Module 2: Thought-flow phrasing (priority #2)
-│           ├── init.lua             # setup(opts), :Phrase* commands, opt-in keymaps
-│           ├── config.lua           # tabstop/shiftwidth, connectors, punctuation pattern
-│           ├── core.lua             # Block indent/outdent/move, break, punct jump, clean/split
-│           └── ui.lua               # Connector picker (delegates to discourse.util.picker)
-└── tests/                           # Minimal plenary.nvim / vusted specs
-    ├── ss_parser_spec.lua
-    ├── ss_render_spec.lua
-    └── phrase_core_spec.lua
+│       │       ├── shared.lua         # Shared tree-connector prefixes + verbatim LaTeX wrap
+│       │       ├── simple.lua         # Mode 1: right-indented tree (Unicode + verbatim LaTeX)
+│       │       ├── dual.lua           # Mode 2: paired-row 2-column display (Unicode + verbatim LaTeX)
+│       │       └── bracket.lua        # Mode 3: Biblearc left-bracketing (Unicode; TikZ backend deferred)
+│       └── phrase/                    # Module 2: Thought-flow phrasing (Milestone 2, stabilized)
+│           ├── init.lua               # setup(opts): :Phrase* commands + keymaps from resolved config
+│           ├── core.lua               # Tab-aware ranges, batched block ops, punct jumps, clean/split
+│           └── ui.lua                 # Connector picker (delegates to discourse.util.picker; dup guard)
+└── tests/                             # Plain-Lua headless specs (no framework yet; plenary/vusted pending)
+    ├── ss_parser_spec.lua              # 65 checks
+    ├── ss_render_spec.lua              # 70 checks
+    ├── ss_group_spec.lua               # 30 checks
+    ├── ss_picker_spec.lua              # 32 checks
+    ├── phrase_core_spec.lua            # 22 checks
+    └── toml_spec.lua                   # 15 checks
 ```
 
 ### Namespace Mapping vs. Spec
