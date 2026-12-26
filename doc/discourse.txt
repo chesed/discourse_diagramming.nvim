@@ -38,8 +38,17 @@ maintain those margins; nothing is hand-aligned: >
     ─┬─ that with the Lord one day is as a thousand years,
      └─ and a thousand years as one day.
 
-    ─┬─[ACT]── that with the Lord one day is as a thousand years,
-      └─[mn]── and a thousand years as one day.
+     ┌─ that with the Lord one day is as a thousand years,
+    ─┴─ and a thousand years as one day.
+
+     ┌─ori─────── But do not overlook this one fact, beloved,
+    ─H─────HEAD── that with the Lord one day is as a thousand years,
+           └─rst─ and a thousand years as one day.
+
+HEAD labels are ALWAYS uppercase (`H` / `HEAD` / `ACT`); support labels are
+ALWAYS lowercase (`rst` / `ori` / `mn`). Default is abbreviated bare labels;
+configure `ss.label_style = "abbrev" | "full"` and
+`ss.bracket_labels = false | true`.
 
 Legacy space-indent sources still parse (indentation-as-hierarchy), so existing
 files migrate by grouping: `:SSGroup` re-emits margins as you work. Containers
@@ -71,40 +80,44 @@ COMMANDS                                                         *discourse-comm
     (fenced block), .tex (monospace verbatim wrap).
 
 :sspickrelation                                              *:SSPickRelation*
-    Open the relationship picker: place or replace [Tag] at tag position on
-    the cursor line, or across a visual selection (one undo entry). Also on
-    <leader>sr (config ss.keymaps.pick_relation) and by typing [ at tag
-    position in insert mode (inside ss containers only; mid-line brackets
-    stay literal). The picker lists the active vocabulary plus a
-    "+ New tag" entry; ad-hoc tags merge session-only.
+    Open the relationship picker. On 2+ ungrouped lines (standalone), groups
+    them first (preserving any inner subgroups), then applies the pair label
+    (HEAD uppercase, support lowercase, abbreviated by default per
+    ss.label_style). On a single plain/old-DSL line, places or replaces [Tag]
+    at tag position. Also on <leader>sr (config ss.keymaps.pick_relation) and
+    by typing [ at tag position in insert mode (inside ss containers only;
+    mid-line brackets stay literal). The picker lists the active vocabulary
+    plus a "+ New tag" entry; ad-hoc tags merge session-only.
 
 :ssgroup                                                          *:SSGroup*
-    Bottom-up structural build, keyboard-only, one undo step.
-      - cursor on a single line: enters the grow-flow — j grows the group
-        with the following line, k shrinks it, <CR> confirms, <Esc> cancels.
-      - visual selection (N>1 lines): opens the float group dialog — j/k move
-        the cursor line, h/l demote/promote per-line prominence, <CR> writes
-        back, <Esc>/q cancels, g graduates to the relationship picker.
+    Bottom-up structural build, keyboard-only, decoupled from labeling, one
+    undo step:
+      - cursor on a single line: enters the grow-flow — j groups downward with
+        the next line, k groups upward with the previous line (expanding
+        atomically around existing subgroups), g confirms and graduates to the
+        label picker, <CR> confirms, <Esc> cancels.
+      - visual selection (N>1 lines): opens the float group dialog over the
+        outer group's top-level child units (inner subgroups stay intact) —
+        j/k move unit, h makes current unit HEAD, l demotes to support, =
+        resets to equal prominence, s swaps head/support, g graduates to the
+        label picker live, <CR> writes back, <Esc>/q cancels.
     The last visual selection is reused when you type ':' from visual mode
     (Neovim leaves visual mode on ':', so the marks are the source of truth).
 
 :sssubheadfirst / :sssubheadlast                  *:SSSubHeadFirst* *:SSSubHeadLast*
     Group the selection as a subordinate node with the head on the first /
-    last line; the rest indents beneath per the attach rule.
+    last line; inner subgroups stay intact.
 
 :ssswaphead                                                      *:SSSwapHead*
-    Exchange head/support roles between the selection's end lines (the
-    Biblearc double-arrow order swap).
+    Exchange head/support roles on the outer group (symmetric head-first <->
+    head-last swap).
 
 :ssungroup                                                        *:SSUngroup*
-    Move the selection one level out (inverse of grouping).
+    Peel the outer group wrapper, preserving any inner subgroups.
 
 :ssrefresh                                                        *:SSRefresh*
-    Re-emit the buffer's margins from its parsed structure — repairs the
-    margin grammar after hand edits.
-
-:SSGroup / :SSUngroup apply the taxonomy attach rule (relation > category >
-default; see taxonomy.toml) when reshaping prominence.
+    Re-emit the buffer's margins from its parsed nested tree — repairs the
+    margin grammar after hand edits or legacy `[TAG] └─` lines.
 
 TAXONOMY                                                       *discourse-taxonomy*
 
@@ -125,14 +138,14 @@ to "" to disable it):
     Shift the phrase block under the cursor by one shiftwidth step (batched;
     one undo entry). Defaults: <leader>pi / <leader>po.
 
-:phasemoveup / :phasemovedown                        *:PhraseMoveUp* *:PhraseMoveDown*
+:phrasemoveup / :phrasemovedown                    *:PhraseMoveUp* *:PhraseMoveDown*
     Rotate the block one line; the cursor keeps its column. Defaults:
     <leader>pu / <leader>pd.
 
 :phrasebreak                                                      *:PhraseBreak*
     Break the cursor line and return to Normal mode. Default: <leader>ps.
 
-:phasenextpunct / :phraseprevpunct          *:PhraseNextPunct* *:PhrasePrevPunct*
+:phrasenextpunct / :phraseprevpunct        *:PhraseNextPunct* *:PhrasePrevPunct*
     Jump to the character after the next / before the previous punctuation
     (phrase.punct; searchpos, safe no-match). Defaults: <leader>pf / <leader>pb.
 
@@ -140,7 +153,7 @@ to "" to disable it):
     Picker over phrase.connectors; insertion guards duplicates. Default:
     <leader>pc.
 
-:phaseclean                                                    *:PhraseClean*
+:phraseclean                                                    *:PhraseClean*
     Join the buffer, optionally strip verse numbers (phrase.clean.strip_digits),
     split on phrase.clean.split_on, trim. Default: <leader>pclean.
 
@@ -157,20 +170,22 @@ CONFIGURATION                                                     *discourse-con
       ss = {
         enabled = true,
         mode = "simple",              -- "simple" | "dual" | "bracket"
-        taxonomy = "default",          -- active vocabulary (default|biblearc|sil)
-        taxonomy_file = nil,           -- override path to your taxonomy.toml
+        taxonomy = "default",         -- active vocabulary (default|biblearc|sil)
+        taxonomy_file = nil,          -- override path to your taxonomy.toml
+        label_style = "abbrev",       -- "abbrev" | "full" (HEAD caps, support lower)
+        bracket_labels = false,       -- true emits [H]/[rst]; false emits bare H/rst
         keymaps = { pick_relation = "<leader>sr", group = "<leader>ss", ungroup = "<leader>su" },
-        relationships = { ... },       -- merge-by-tag into the active vocabulary
+        relationships = { ... },      -- merge-by-tag into the active vocabulary
       },
       phrase = {
         enabled = true,
-        punct = "[.,!?;:]",            -- punctuation-jump pattern
+        punct = "[.,!?;:]",           -- punctuation-jump pattern
         clean = { strip_digits = true, split_on = "[.,!?;:]" },
         connectors = { "->", "[because]", ... },
         keymaps = { indent = "<leader>pi", ... },  -- "" disables a keymap
       },
     })
--
+<
 
 Default relationship taxonomy: HEAD, Series, Ground, Inference, Means,
 Purpose, Explanation, Restatement, Concession, Contraexpectation.

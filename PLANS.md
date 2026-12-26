@@ -70,18 +70,19 @@ Each renderer exposes `render_unicode(ast, opts)` (`string[]`) and `render_latex
 - [x] `taxonomy.toml` — shipped vocabularies: `default` (Piper-style, today's set), `biblearc` (the 18 logical relationships with their category hierarchy), `sil` (draft from Longstaff ch. 8 — review pending).
 - [x] Config: `ss.taxonomy` (active vocabulary), `ss.taxonomy_file` (override path).
 
-### 1.7 Structural grouping — bottom-up build (`lua/discourse/ss/group.lua`)
-Redesign chunks 1-6 landed 2026-12-25 (see DESIGN.md for the formal grammar):
-margin-grammar parser (V/trunk), margin writer, group/ungroup/subordinate
-modes, j/k grow-flow, float group dialog, order swap, :SSRefresh. Plus
-2026-12-26: `:SSGroup` honours the last visual selection from normal mode
-(marks-based `selection_range`, 29c65c0). Pending: attach-rule wiring from
-the picker.
-- [x] `:SSGroup` / `<leader>ss`: visual selection → relationship picker → one-undo reshape (grouping line inserted, selection indented per attach rule).
-- [x] `:SSUngroup` / `<leader>su`: drop the grouping header, dedent the selection.
-- [x] Attach rule: relation `attach` > nearest category `attach` > `child-of-previous`; rules `root` / `sibling` / `child-of-previous`; anchor = last non-blank line before the selection; selection starting a block groups root-level.
-- [x] Warns (INFO) on non-binary selections; binary is the common case but N is allowed.
-- [ ] SIL vocabulary review against the book (user).
+### 1.7 Structural grouping — bottom-up nested Horizontal Tree (`lua/discourse/ss/tree.lua`, `group.lua`)
+Rebuilt 2026-12-26 around the true nested constituency band model (see
+DESIGN.md for exact canonical examples):
+- [x] `tree.lua`: recursive `Group`/`Leaf` band parser & renderer, lossless round-trip, subgroup-preserving `wrap_range`/`unwrap`/`swap_head`/`expand_to_whole_nodes`, `to_ast()` bridge for `:SSPreview` / `:SSExport*`.
+- [x] Decoupled `:SSGroup` (visual selection → float dialog over top-level child units; `<CR>` applies equal prominence; `h` head / `l` support / `=` equal / `s` swap / `g` graduate to label picker).
+- [x] Single-line `:SSGroup` grow-flow: `j` groups downward (next line), `k` groups upward (previous line), atomic around subgroups, `g` graduates to label picker, `<CR>` confirms, `<Esc>` cancels.
+- [x] Standalone `:SSPickRelation`: groups 2+ ungrouped lines first, then applies pair labels; inner subgroups preserved untouched.
+- [x] Pair labels & casing: HEAD = ALL CAPS, support = lowercase; `ss.label_style = "abbrev" | "full"` (default `"abbrev"`, `H` for `HEAD`), `ss.bracket_labels = false | true`.
+- [x] `:SSUngroup` peels only the outer wrapper; `:SSSwapHead` mirrors head-first ↔ head-last; `:SSRefresh` repairs legacy `[TAG] └─` lines and realigns margins.
+- [x] Tests green: parser 66, render 70, group 43 (incl. full 2 Pet 3:8 nested walkthrough), picker 37 (incl. standalone auto-group), phrase 22, toml 15.
+- [ ] Complete explicit pair metadata across remaining `biblearc` / `sil` entries in `taxonomy.toml` (and SIL review with user).
+- [ ] Optional `:SSLabelStyle {abbrev|full}` command for live toggling.
+- [ ] Drive future publication-grade TikZ/PNG/PDF renderer directly from `tree.parse()`.
 
 ### 1.5 Live Preview, Commands & Integration
 - [x] `lua/discourse/ss/preview.lua` — updates preview buffer on `TextChanged` / `InsertLeave` inside `ss` blocks or `.discourse` files (with clean close/toggle).

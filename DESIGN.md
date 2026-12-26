@@ -6,19 +6,31 @@ chunks; DESIGN.md is updated as each chunk lands.
 
 ## Approved decisions
 
-1. **Margin glyphs are literal in the file** (mockup A). The buffer carries
-   `┌└├│─` margin characters while you edit; the parser treats them as
-   structure-neutral decoration and derives level from the glyph-run width
-   (width/3), so glyphed and glyph-free lines parse to the same structure.
-2. **Labels are inline prefixes on member lines** (head tag on the head line,
-   support tag on the support span's first line). Unlabeled groups are
-   indentation-only; grouping never writes a wrapper line.
+1. **Margin glyphs are literal in the file** (nested Horizontal Tree band
+   grammar, implemented in `lua/discourse/ss/tree.lua`). Each group owns one
+   horizontal band strictly left of its children's bands; `tree.parse()` peels
+   those bands losslessly back into a recursive `Group`/`Leaf` tree.
+2. **Labels are inline inside the group's band** (HEAD label on the trunk/head
+   anchor in **ALL CAPS**, support label on support anchor(s) in **lowercase**).
+   Labels default to **abbreviations** (`H`, `rst`, `ori`, `ACT`, `mn`) and
+   **bare** form (`ss.label_style = "abbrev" | "full"`,
+   `ss.bracket_labels = false | true`). Unlabeled groups stay valid; grouping
+   never writes a wrapper line and never touches existing inner-group labels.
 3. **Straight on master** (no feature branch).
-4. Group dialog = float with per-line prominence; Enter applies defaults;
-   a key graduates to the label dialog. Single-line SSGroup: j/k grows live,
-   Enter applies, Esc cancels.
-5. Pairs drive both members' prominence (head flush, support indented) via the
-   taxonomy attach rule; order is swappable.
+4. **Group dialog & single-line flow** (decoupled from labeling):
+   - Visual selection (N >= 2): opens a float listing the outer group's
+     top-level child units (inner subgroups stay intact). `<CR>` applies equal
+     prominence defaults; `h` makes the current unit HEAD; `l` demotes to
+     support; `=` resets to equal; `s` swaps head/support; `g` graduates to
+     the label picker live inside the dialog; `<Esc>`/`q` cancels.
+   - Single-line `:SSGroup`: `j` groups downward with the next line, `k` groups
+     upward with the previous line (pulling whole subgroups in atomically), `g`
+     confirms and graduates to the label picker, `<CR>` applies, `<Esc>`
+     cancels.
+5. **Pairs drive prominence & casing** via `taxonomy.pair_labels()` (`head`,
+   `head_abbrev`, `head_full`, `support_abbrev`, `support_full`); standalone
+   `:SSPickRelation` on 2+ ungrouped lines groups them first, then applies the
+   pair label. Order is swappable (`:SSSwapHead` / `s` in dialog).
 6. Any text buffer is a source; no dedicated file or environment required.
 
 ## Goals
@@ -114,11 +126,48 @@ Horizontal Tree grammar, leading spaces are alignment filler, not structure;
 space-indent-only files parse as flat roots until their margin is built by the
 grouping commands. Old fixtures regenerate via the commands.
 
+## Canonical nested Horizontal Tree examples (locked 2026-12-26)
+
+Equal prominence (no subordination):
+
+```text
+┌─ that with the Lord one day is as a thousand years,
+└─ and a thousand years as one day.
+```
+
+Unlabeled head-first and head-last:
+
+```text
+─┬─ that with the Lord one day is as a thousand years,
+ └─ and a thousand years as one day.
+
+ ┌─ that with the Lord one day is as a thousand years,
+─┴─ and a thousand years as one day.
+```
+
+Grouping line 1 with an already-grouped `HEAD-rst` pair (equal prominence;
+inner subgroup stays intact and drops its redundant col-1 lead-in):
+
+```text
+┌─────── But do not overlook this one fact, beloved,
+└─HEAD── that with the Lord one day is as a thousand years,
+  └─rst─ and a thousand years as one day.
+```
+
+Labeling the outer group `orientation-HEAD` (`abbrev` default uses `H` for
+`HEAD`, `ori` for `orientation`; `full` uses `HEAD` / `orientation`):
+
+```text
+ ┌─ori─────── But do not overlook this one fact, beloved,
+─H─────HEAD── that with the Lord one day is as a thousand years,
+       └─rst─ and a thousand years as one day.
+```
+
 ## Implementation chunks (master)
 
 1. **Parser**: strip margin-glyph runs; level proxy = run width / 3; spec. — done (a69c304)
 2. **Glyph writer**: grouping ops maintain the margin glyph column (write/repair on group/ungroup, on save, and via :SSRefresh). — done (bd4044c); :SSRefresh repair done (b36c67e)
 3. **Group dialog**: float, per-line prominence, Enter/Esc/graduate keys. — done (960636c)
 4. **j/k single-line flow**; **label dialog** (pairs, order swap). — flow done (bbf0766); label dialog = :SSPickRelation; order swap done (:SSSwapHead, b36c67e)
-5. **Prominence ↔ attach rule** wiring; ungroup; specs. — ungroup + modes done; attach-rule wiring pending
-6. **Docs & fixes**: README/doc/AGENTS/PLANS conformed to the philosophy (this pass); `:SSGroup` marks-based selection fix (29c65c0)
+5. **Nested constituency rewrite (`ss/tree.lua`)**: true recursive band-grammar parser + renderer, subgroup-preserving wrap/unwrap/swap, decoupled group vs label flow, `j` down / `k` up single-line grow, in-dialog `g` graduation, standalone picker auto-grouping, `taxonomy.pair_labels()` (`HEAD` uppercase / `support` lowercase, `ss.label_style = "abbrev" | "full"`, `ss.bracket_labels = false | true`), `parser.lua` bridge into `:SSPreview` / `:SSExport*`. — done (2026-12-26)
+6. **Docs & next steps**: README/doc/AGENTS/PLANS/DESIGN conformed to the nested band grammar (2026-12-26).

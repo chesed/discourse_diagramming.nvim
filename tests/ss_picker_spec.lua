@@ -121,10 +121,32 @@ local function tcol(l, s)
 end
 check("apply_range: margin group keeps text aligned after tagging",
   not mlines[2]:match("^%[")
-  and mlines[2]:match("%[Restatement%]") ~= nil
+  and mlines[2]:match("restatement") ~= nil
   and tcol(mlines[1], "alpha") == tcol(mlines[2], "beta"),
   vim.inspect(mlines))
 vim.api.nvim_buf_delete(mbuf, { force = true })
+
+-- standalone pick() on ungrouped 2+ lines groups them first & applies pair
+local ubuf = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_set_current_buf(ubuf)
+vim.api.nvim_buf_set_lines(ubuf, 0, -1, false, { "first line", "second line" })
+local real_sel2 = vim.ui.select
+vim.ui.select = function(items_, _, cb)
+  for _, it in ipairs(items_) do
+    if it:match("^%[Ground%]") then
+      cb(it)
+      return
+    end
+  end
+  cb(items_[1])
+end
+picker.pick({ first_row = 1, last_row = 2 })
+vim.ui.select = real_sel2
+local ulines = vim.api.nvim_buf_get_lines(ubuf, 0, -1, false)
+check("pick: standalone on ungrouped lines groups first then labels",
+  ulines[1] == "─H───── first line" and ulines[2] == " └─gnd─ second line",
+  vim.inspect(ulines))
+vim.api.nvim_buf_delete(ubuf, { force = true })
 
 -- ── in_ss_buffer gate ────────────────────────────────────────────────
 check("gate: unnamed scratch buffer is not an ss container", picker.in_ss_buffer() == false)

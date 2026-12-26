@@ -34,51 +34,97 @@ description = "Propositions serving another proposition."
 [[vocab.default.relations]]
 tag = "HEAD"
 category = "nuclear"
+head = "first"
+head_full = "HEAD"
+head_abbrev = "H"
 description = "Main proposition / nucleus"
 
 [[vocab.default.relations]]
 tag = "Contraexpectation"
 category = "nuclear"
+head = "first"
+head_full = "HEAD"
+head_abbrev = "H"
+support_full = "contraexpectation"
+support_abbrev = "ctx"
 description = "Unexpected outcome (nevertheless)"
 
 [[vocab.default.relations]]
 tag = "Series"
 category = "coordinate"
+head = "equal"
+support_full = "series"
+support_abbrev = "ser"
 description = "Coordinate item in a series"
 
 [[vocab.default.relations]]
 tag = "Restatement"
-category = "coordinate"
+category = "subordinate"
+head = "first"
+head_full = "HEAD"
+head_abbrev = "H"
+support_full = "restatement"
+support_abbrev = "rst"
 description = "Saying the same thing in other words"
 
 [[vocab.default.relations]]
 tag = "Ground"
 category = "subordinate"
+head = "first"
+head_full = "HEAD"
+head_abbrev = "H"
+support_full = "ground"
+support_abbrev = "gnd"
 description = "Reason or basis (gar / hoti)"
 
 [[vocab.default.relations]]
 tag = "Inference"
 category = "subordinate"
+head = "first"
+head_full = "HEAD"
+head_abbrev = "H"
+support_full = "inference"
+support_abbrev = "inf"
 description = "Logical conclusion (oun / ara)"
 
 [[vocab.default.relations]]
 tag = "Means"
 category = "subordinate"
+head = "first"
+head_full = "HEAD"
+head_abbrev = "H"
+support_full = "means"
+support_abbrev = "mns"
 description = "Instrument or agency"
 
 [[vocab.default.relations]]
 tag = "Purpose"
 category = "subordinate"
+head = "first"
+head_full = "HEAD"
+head_abbrev = "H"
+support_full = "purpose"
+support_abbrev = "pur"
 description = "Intended goal (hina)"
 
 [[vocab.default.relations]]
 tag = "Explanation"
 category = "subordinate"
+head = "first"
+head_full = "HEAD"
+head_abbrev = "H"
+support_full = "explanation"
+support_abbrev = "exp"
 description = "Clarification or epexegetical"
 
 [[vocab.default.relations]]
 tag = "Concession"
 category = "subordinate"
+head = "first"
+head_full = "HEAD"
+head_abbrev = "H"
+support_full = "concession"
+support_abbrev = "csv"
 description = "Contrary circumstance (although)"
 
 # ── Biblearc (equip.biblearc.com, Arcing course: the 18 logical relationships)
@@ -126,26 +172,51 @@ description = "Mutually exclusive alternatives."
 [[vocab.biblearc.relations]]
 tag = "Action-Manner"
 category = "subordinate.restatement"
+head = "first"
+head_full = "ACTION"
+head_abbrev = "ACT"
+support_full = "manner"
+support_abbrev = "mn"
 description = "The manner tells us more about the verb of the action."
 
 [[vocab.biblearc.relations]]
 tag = "Comparison"
 category = "subordinate.restatement"
+head = "first"
+head_full = "HEAD"
+head_abbrev = "H"
+support_full = "comparison"
+support_abbrev = "cmp"
 description = "One proposition shows us what the other is like."
 
 [[vocab.biblearc.relations]]
 tag = "Negative-Positive"
 category = "subordinate.restatement"
+head = "last"
+head_full = "POSITIVE"
+head_abbrev = "POS"
+support_full = "negative"
+support_abbrev = "neg"
 description = "The negative proposition clarifies the positive by contrast."
 
 [[vocab.biblearc.relations]]
 tag = "Question-Answer"
 category = "subordinate.restatement"
+head = "last"
+head_full = "ANSWER"
+head_abbrev = "ANS"
+support_full = "question"
+support_abbrev = "q"
 description = "The question proposition gives context for the answer."
 
 [[vocab.biblearc.relations]]
 tag = "Idea-Explanation"
 category = "subordinate.restatement"
+head = "first"
+head_full = "IDEA"
+head_abbrev = "ID"
+support_full = "explanation"
+support_abbrev = "exp"
 description = "The explanation proposition explains the idea proposition."
 
 [[vocab.biblearc.relations]]
@@ -257,4 +328,9 @@ description = "DRAFT: stimulus prompts response."
 [[vocab.sil.relations]]
 tag = "Orientation"
 category = "support.orientation"
+head = "last"
+head_full = "HEAD"
+head_abbrev = "H"
+support_full = "orientation"
+support_abbrev = "ori"
 description = "DRAFT: non-chronological support."

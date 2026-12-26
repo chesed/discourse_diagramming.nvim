@@ -18,18 +18,27 @@ migrated into the unified layout (`lua/discourse/ss/`, `lua/discourse/util/`,
 `examples/col1_15-20.discourse`) and removed. The phrase backlog that lived in
 `phrase-nvim/nextsteps.md` now lives in PLANS.md (Milestone 2).
 
-Status (2026-12-26): Milestone 1 (`ss`) feature-complete, including the 2026-12
-margin-grammar redesign (Horizontal Tree grammar — see DESIGN.md): glyph-tolerant
-parser, margin writer, group/ungroup/subordinate/swap/refresh commands, j/k
-grow-flow, float group dialog, TOML vocabularies (`taxonomy.toml`). Milestone 2
-(`phrase`) stabilized: batched block ops, tab-aware ranges, configurable clean,
-setup()-registered keymaps. All six test suites green (parser 65, render 70,
-group 30, picker 32, phrase 22, toml 15). Commits are local until the user pushes.
+Status (2026-12-26): Milestone 1 (`ss`) feature-complete, including the
+**nested Horizontal Tree band grammar** (`lua/discourse/ss/tree.lua` — see
+DESIGN.md): lossless recursive `Group`/`Leaf` band parser & renderer,
+subgroup-preserving `:SSGroup`/`:SSUngroup`/`:SSSwapHead`/`:SSRefresh`,
+`j` (next line) / `k` (previous line) single-line grow-flow, float group dialog
+operating on top-level child units with in-dialog `g` graduation, standalone
+`:SSPickRelation` auto-grouping, pair labels with ALL-CAPS HEAD / lowercase
+support (`ss.label_style = "abbrev" | "full"`, `ss.bracket_labels = false | true`),
+and `parser.lua` bridging pure Horizontal Tree buffers into `:SSPreview` /
+`:SSExport*`. Milestone 2 (`phrase`) stabilized: batched block ops, tab-aware
+ranges, configurable clean, setup()-registered keymaps. All six test suites
+green (**253 checks**: parser 66, render 70, group 43, picker 37, phrase 22,
+toml 15). Commits are local until the user pushes.
 
-Still pending (user-owned / deferred): attach-rule wiring from the picker into
-subordination direction, SIL vocabulary review, Milestone 3 polish (stylua/
-luacheck/CI), and the long-term LaTeX/Markdown input-surface vision. Untracked
-leftovers intentionally kept: `Screenshot_*.png` reference, `examples/*.md` /
+Still pending (see **Continuing the Project** below): complete pair metadata
+across all `biblearc` / `sil` relations in `taxonomy.toml`, clean up or
+exercise `examples/2pet3_8-10.discourse` (lines 12–13 currently hold garbled
+leftovers from a pre-fix run — ask the user before resetting), SIL vocabulary
+review, Milestone 3 polish (`stylua.toml`, `.luacheckrc`, CI), and the
+long-term LaTeX/Markdown input-surface vision. Untracked leftovers
+intentionally kept: `Screenshot_*.png` reference, `examples/*.md` /
 `examples/*.tex` export artifacts.
 
 ---
@@ -56,8 +65,8 @@ discourse_diagramming.nvim/
 ├── lua/
 │   └── discourse/
 │       ├── init.lua                   # Public API: setup(opts), wires ss + phrase
-│       ├── config.lua                 # Shared defaults (latex, ss, phrase keymaps/punct/clean/connectors)
-│       ├── taxonomy.lua               # Vocabulary load/activation, category tree, attach resolution
+│       ├── config.lua                 # Shared defaults (latex, ss incl. label_style/bracket_labels, phrase)
+│       ├── taxonomy.lua               # Vocabulary load/activation, category tree, attach & pair_labels()
 │       ├── util/                      # Shared helpers used across modules
 │       │   ├── env.lua                # Active-block detection (\begin{discourse-ss}, ```discourse-ss fences)
 │       │   ├── indent.lua             # Tab expansion, indent measurement (pure, testable)
@@ -68,12 +77,13 @@ discourse_diagramming.nvim/
 │       ├── ss/                        # Module 1: Semantic Structure Analysis
 │       │   ├── init.lua               # Mode resolution, buffer parsing, :SSExport* dispatch
 │       │   ├── config.lua             # DEPRECATED relationship shims → discourse.taxonomy
-│       │   ├── parser.lua             # Margin-grammar AST builder (V/trunk, space-proxy, auto-IDs)
-│       │   ├── writer.lua             # Margin layout: compact-left / aligned-right emission
-│       │   ├── group.lua              # Group modes (equal/head-first/head-last/ungroup/swap/refresh),
-│       │   │                          # j/k grow-flow, float group dialog, selection_range (marks)
+│       │   ├── tree.lua               # Pure nested Horizontal Tree band model (parse/render/wrap/unwrap/to_ast)
+│       │   ├── parser.lua             # AST builder (delegates Horizontal Tree band buffers to tree.lua; old DSL stack)
+│       │   ├── writer.lua             # Legacy single-line margin helper (superseded for grouping by tree.lua)
+│       │   ├── group.lua              # Decoupled group commands over tree.lua: j/k grow-flow, float dialog,
+│       │   │                          # apply_relation(), swap, ungroup, refresh, marks-based selection_range
 │       │   ├── export.lua             # Export wrappers over the grid: text / html / markdown / latex-verbatim
-│       │   ├── picker.lua             # Relationship picker & inline [Tag] insert/replace
+│       │   ├── picker.lua             # Relationship picker (auto-groups 2+ ungrouped lines; old-DSL compatible)
 │       │   ├── preview.lua            # TextChanged / InsertLeave live preview wiring
 │       │   └── render/
 │       │       ├── shared.lua         # Shared tree-connector prefixes + verbatim LaTeX wrap
@@ -84,11 +94,11 @@ discourse_diagramming.nvim/
 │           ├── init.lua               # setup(opts): :Phrase* commands + keymaps from resolved config
 │           ├── core.lua               # Tab-aware ranges, batched block ops, punct jumps, clean/split
 │           └── ui.lua                 # Connector picker (delegates to discourse.util.picker; dup guard)
-└── tests/                             # Plain-Lua headless specs (no framework yet; plenary/vusted pending)
-    ├── ss_parser_spec.lua              # 65 checks
+└── tests/                             # Plain-Lua headless specs (253 checks total)
+    ├── ss_parser_spec.lua              # 66 checks
     ├── ss_render_spec.lua              # 70 checks
-    ├── ss_group_spec.lua               # 30 checks
-    ├── ss_picker_spec.lua              # 32 checks
+    ├── ss_group_spec.lua               # 43 checks (incl. 2 Pet 3:8 nested walkthrough)
+    ├── ss_picker_spec.lua              # 37 checks (incl. standalone auto-group)
     ├── phrase_core_spec.lua            # 22 checks
     └── toml_spec.lua                   # 15 checks
 ```
@@ -107,11 +117,16 @@ require("discourse").setup({
   ss = {
     enabled = true,
     mode = "simple", -- "simple" | "dual" | "bracket"
+    taxonomy = "default", -- "default" | "biblearc" | "sil"
+    label_style = "abbrev", -- "abbrev" | "full" (HEAD uppercase, support lowercase)
+    bracket_labels = false, -- true emits [H]/[rst]; false emits bare H/rst
     keymaps = {
       pick_relation = "<leader>sr",
+      group = "<leader>ss",
+      ungroup = "<leader>su",
     },
     relationships = {
-      -- default taxonomy from ssa-neovim-plugin-spec.md
+      -- merge-by-tag overrides into the active taxonomy vocabulary
     },
   },
   phrase = {
@@ -209,6 +224,73 @@ After Phase 1 is working and tested, migrate and fix the issues recorded in PLAN
 - Make punctuation jumps use `vim.fn.searchpos` with safe no-match handling.
 - Make `clean_and_split` configurable so it doesn't unconditionally strip digits.
 - Move keymaps out of `plugin/` into `setup(opts)` so they are opt-in/customizable.
+
+---
+
+## Continuing the Project (Instructions for the Local Agent)
+
+Start by reading [DESIGN.md](DESIGN.md) and `lua/discourse/ss/tree.lua` before
+modifying any grouping, labeling, or margin-parsing code.
+
+### Non-Negotiable Invariants (Do Not Regress)
+1. **Use `lua/discourse/ss/tree.lua` for all Horizontal Tree operations.** Do
+   not re-introduce ad-hoc per-line glyph rewriting in `group.lua` or flatten
+   nested subgroups when wrapping a line with an existing group.
+2. **Grouping and labeling are strictly decoupled.** `:SSGroup` never modifies
+   existing labels; `<CR>` in the group dialog applies equal prominence by
+   default; `g` graduates to the label picker. Standalone `:SSPickRelation` on
+   2+ ungrouped lines groups them first, then labels the outer group.
+3. **Single-line `:SSGroup` grow-flow:** `j` grows **downward** (next line),
+   `k` grows **upward** (previous line), always expanding atomically to whole
+   subgroups and rebuilding from `flow.snapshot` so repeated presses make ONE
+   outer group. Visual selection (2+ lines) skips `j`/`k` and opens the float
+   dialog directly over top-level child units.
+4. **Casing & label style:** HEAD labels are **always ALL CAPS** (`H`, `HEAD`,
+   `ACT`, `ACTION`); support labels are **always lowercase** (`rst`,
+   `restatement`, `ori`, `orientation`, `mn`, `manner`). Default is
+   `ss.label_style = "abbrev"` and `ss.bracket_labels = false`.
+5. **UTF-8 safety in Lua:** Lua patterns are byte-oriented (`[─┬]` matches
+   individual bytes!). Use `utf8_chars()` in `tree.lua` or plain `find(..., true)`.
+6. **Verify every change** by running all 6 headless specs:
+   ```bash
+   for f in tests/*_spec.lua; do
+     nvim --headless -u NONE -i NONE -c "set rtp+=." -c "luafile $f" -c "qa!"
+   done
+   ```
+
+### Recommended Next Tasks (in priority order)
+1. **Interactive Neovim dogfooding & edge cases** — test the exact workflow on
+   a clean copy of `examples/2pet3_8-10.discourse` in real Neovim:
+   - visual-select lines 2–3 → `:SSGroup` → `<CR>` (equal `┌─`/`└─`)
+   - single-line `:SSGroup` → `j` and `k` → `g` → pick relation
+   - visual-select line 1 + grouped lines 2–3 → `:SSGroup` → `g` → pick
+     `Orientation` (verify outer `ori`/`H` wraps intact inner subgroup)
+   - `:SSUngroup` peels outer only; `:SSSwapHead` flips head-first ↔ head-last
+   - `:SSPreview` across `simple`, `dual`, `bracket` on the resulting file
+   - Watch for multi-group adjacent blocks, blank lines inside a group, and
+     deeply nested (3+ level) `dialog_open()` + `dialog_promote()`/`dialog_demote()`.
+2. **Complete pair metadata in `taxonomy.toml`** — fill explicit `head`,
+   `head_full`, `head_abbrev`, `support_full`, `support_abbrev` on the remaining
+   `biblearc` (`Action-Result`, `Action-Purpose`, `Conditional`, `Temporal`,
+   `Locative`, `Concessive`, `Situation-Response`, `Bilateral`, `Ground`,
+   `Inference`) and `sil` entries (with user review for `sil`). Also add
+   pair-label entries the user wants directly selectable (e.g. `HEAD-Restatement`,
+   `Orientation-HEAD`) and update the count assertions in `tests/ss_picker_spec.lua`
+   if counts change.
+3. **Interactive style toggle command** — add `:SSLabelStyle {abbrev|full}` (with
+   completion, mirroring `:SSMode`) and optional `:SSRefresh` re-rendering an
+   existing buffer under the new style. Note: to convert existing labels between
+   `abbrev` and `full` losslessly, match labels via `taxonomy.lua` lookup when
+   re-emitting.
+4. **Live `tree.lua` → `:SSExportLatex` / TikZ publication renderer** — reuse
+   `tree.parse()` directly so the nested band geometry (the left-column "graph"
+   grammar) drives future PNG/SVG/TikZ PDF output without duplicating layout math.
+5. **Milestone 3 polish** — add `stylua.toml`, `.luacheckrc`, and CI workflow
+   running all 6 specs; consider retiring `lua/discourse/ss/writer.lua` once no
+   code references it (check first with grep and confirm with the user).
+6. **Clean up `examples/2pet3_8-10.discourse`** — ask the user before
+   discarding uncommitted edits (lines 12–13 contain garbled text from an earlier
+   pre-fix test run).
 
 ---
 

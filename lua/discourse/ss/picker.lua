@@ -211,7 +211,24 @@ function M.pick(opts)
   end
 
   M.select_relation(function(tag)
-    M.apply_range(bufnr, first, last, tag)
+    local group = require("discourse.ss.group")
+    local lines = vim.api.nvim_buf_get_lines(bufnr, first - 1, last, false)
+    local any_margin = false
+    for _, line in ipairs(lines) do
+      if group._line_has_margin(line) then
+        any_margin = true
+        break
+      end
+    end
+    -- Standalone label dialog on 2+ lines groups ungrouped lines first (unless
+    -- the user is tagging plain old-DSL lines with inline "[Tag]" prefixes via
+    -- apply_range). Any margin line also routes through the nested tree engine.
+    local plain_old_dsl = (not any_margin) and (#lines > 0) and (lines[1]:match("^%s*%[") ~= nil)
+    if (last > first and not plain_old_dsl) or any_margin then
+      group.apply_relation(bufnr, first, last, tag)
+    else
+      M.apply_range(bufnr, first, last, tag)
+    end
     if opts.resume_insert then
       local line = vim.api.nvim_buf_get_lines(bufnr, first - 1, first, false)[1] or ""
       vim.api.nvim_win_set_cursor(0, { first, M.text_column(line, tag) })

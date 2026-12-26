@@ -219,6 +219,36 @@ function M.parse(lines, opts)
   opts = opts or {}
   local tabstop = opts.tabstop
 
+  -- Delegate pure Horizontal Tree band-grammar documents (created by
+  -- discourse.ss.tree / :SSGroup) directly to tree.lua so bare labels like
+  -- "─HEAD── text" / " └─rst─ text" and nested bands render faithfully in
+  -- :SSPreview and :SSExport*. Old-DSL lines with leading "[Tag] text" (even
+  -- with decorative "│  ├─ [Tag]") stay on the indentation stack below.
+  local tree = require("discourse.ss.tree")
+  local has_htree = false
+  local has_old_dsl = false
+  for i = 1, #lines do
+    local l = lines[i]
+    if l:match("^%s*%[[%w_%-:]+%]")
+      or l:find("┌─ [", 1, true)
+      or l:find("├─ [", 1, true)
+      or l:find("└─ [", 1, true)
+      or l:find("]┬", 1, true)
+      or l:find("]┴", 1, true) then
+      has_old_dsl = true
+      break
+    end
+    if tree.has_margin(l) then
+      has_htree = true
+    end
+  end
+  if has_htree and not has_old_dsl then
+    local parsed = tree.parse(lines)
+    local ast = tree.to_ast(parsed)
+    M._assign_ids(ast.roots, {})
+    return ast
+  end
+
   -- One normalization pass: Markdown list markers stripped, tabs expanded.
   -- Everything downstream (stack rule, normalized lines) sees this form.
   local src = {}

@@ -78,8 +78,8 @@ check("head-last: parses to one root (trunk) with support child",
 -- ── ungroup ───────────────────────────────────────────────────────────
 group.apply(buf, 1, 2, "ungroup")
 lines = buf_lines(buf)
-check("ungroup: demotes to equal corners at column 0",
-  lines[1]:match("^┌─ ") ~= nil and lines[2]:match("^└─ ") ~= nil,
+check("ungroup: removes outer wrapper restoring plain lines",
+  lines[1] == "alpha" and lines[2] == "beta",
   vim.inspect(lines))
 res = parser.parse(buf_lines(buf))
 check("ungroup: parses back to two roots", #res.roots == 2)
@@ -94,22 +94,21 @@ check("n-ary coord: ┌ ├ └ corners",
 
 vim.api.nvim_buf_delete(buf, { force = true })
 
--- ── j/k grow flow ────────────────────────────────────────────────────
+-- ── j/k grow flow (j grows down, k grows up) ─────────────────────────
 local b2 = vim.api.nvim_create_buf(false, true)
 vim.api.nvim_buf_set_lines(b2, 0, -1, false, { "a", "b", "c" })
-group.flow_start(b2, 1)
+group.flow_start(b2, 2)
 check("flow: active", group.flow_active())
 group.flow_extend(1)
 local l = buf_lines(b2)
-check("flow: j grows with following line", l[1]:match("^┌─ ") ~= nil and l[2]:match("^└─ ") ~= nil,
-  vim.inspect(l))
-group.flow_extend(1)
-l = buf_lines(b2)
-check("flow: j again adds middle member", l[2]:match("^├─ ") ~= nil and l[3]:match("^└─ ") ~= nil,
+check("flow: j groups with next line",
+  l[1] == "a" and l[2]:match("^┌─ b") ~= nil and l[3]:match("^└─ c") ~= nil,
   vim.inspect(l))
 group.flow_extend(-1)
 l = buf_lines(b2)
-check("flow: k shrinks back", l[3] == "c", vim.inspect(l))
+check("flow: k groups with previous line",
+  l[1]:match("^┌─ a") ~= nil and l[2]:match("^├─ b") ~= nil and l[3]:match("^└─ c") ~= nil,
+  vim.inspect(l))
 group.flow_confirm()
 check("flow: confirm clears flow", not group.flow_active())
 local b3 = vim.api.nvim_create_buf(false, true)
@@ -188,28 +187,30 @@ group.dialog_graduate()
 vim.ui.select = real_select
 check("dialog: graduate leaves source untouched before confirm",
   buf_lines(b7)[2] == "support line")
-group.dialog_demote()
 group.dialog_confirm()
 local l7 = buf_lines(b7)
-check("dialog: confirm writes label inside margin with aligned text",
-  l7[1]:match("^─┬") ~= nil and l7[2]:match("^ └%[Ground%]") ~= nil
-  and text_col(l7[1], "head line") == text_col(l7[2], "support line"),
+check("dialog: confirm writes HEAD uppercase + support lowercase in margin",
+  l7[1] == "─H───── head line" and l7[2] == " └─gnd─ support line",
   vim.inspect(l7))
 vim.api.nvim_buf_delete(b7, { force = true })
 
--- ── attach rule wiring (apply_relation) ───────────────────────────────
+-- ── attach/pair label wiring (apply_relation) ─────────────────────────
 local b8 = vim.api.nvim_create_buf(false, true)
 vim.api.nvim_buf_set_lines(b8, 0, -1, false, { "claim", "reason" })
 group.apply_relation(b8, 1, 2, "Ground")
 local l8 = buf_lines(b8)
-check("apply_relation: subordinate Ground creates head-first + tags support",
-  l8[1]:match("^─┬") ~= nil and l8[2]:match("^ └%[Ground%]") ~= nil
-  and text_col(l8[1], "claim") == text_col(l8[2], "reason"),
+check("apply_relation: subordinate Ground uses abbrev H/gnd",
+  l8[1] == "─H───── claim" and l8[2] == " └─gnd─ reason",
   vim.inspect(l8))
+group.apply_relation(b8, 1, 2, "Ground", { style = "full" })
+local l8f = buf_lines(b8)
+check("apply_relation: full style uses HEAD/ground",
+  l8f[1] == "─HEAD───── claim" and l8f[2] == " └─ground─ reason",
+  vim.inspect(l8f))
 group.apply_relation(b8, 1, 2, "Series")
 local l8b = buf_lines(b8)
 check("apply_relation: coordinate Series creates equal coord group",
-  l8b[1]:match("^┌%[Series%]") ~= nil and l8b[2]:match("^└") ~= nil,
+  l8b[1] == "┌─ser─ claim" and l8b[2] == "└───── reason",
   vim.inspect(l8b))
 vim.api.nvim_buf_delete(b8, { force = true })
 
@@ -222,11 +223,73 @@ vim.api.nvim_buf_set_lines(b9, 0, -1, false, {
 group.apply(b9, 1, 2, "refresh")
 local l9 = buf_lines(b9)
 check("refresh: moves leading [TAG] into margin and aligns text",
-  l9[2]:match("%[Restatement%]") ~= nil
+  (l9[1]:match("restatement") ~= nil or l9[2]:match("restatement") ~= nil)
   and not l9[2]:match("^%[")
   and text_col(l9[1], "The Lord") == text_col(l9[2], "as some"),
   vim.inspect(l9))
 vim.api.nvim_buf_delete(b9, { force = true })
+
+-- ── EXACT 2 Peter 3:8 walkthrough (nested subgroups!) ────────────────
+local bw = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_lines(bw, 0, -1, false, {
+  "But do not overlook this one fact, beloved,",
+  "that with the Lord one day is as a thousand years,",
+  "and a thousand years as one day.",
+})
+-- Step 1: group lines 2-3 equal
+group.apply(bw, 2, 3, "equal")
+local w1 = buf_lines(bw)
+check("2pet step 1: equal 2-3",
+  w1[1] == "But do not overlook this one fact, beloved,"
+  and w1[2] == "┌─ that with the Lord one day is as a thousand years,"
+  and w1[3] == "└─ and a thousand years as one day.",
+  vim.inspect(w1))
+-- Step 2: label lines 2-3 HEAD-Restatement (full style matches user diagram)
+group.apply_relation(bw, 2, 3, "Restatement", { style = "full" })
+local w2 = buf_lines(bw)
+check("2pet step 2: HEAD-restatement full (or HEAD/rst)",
+  w2[2]:match("^─HEAD") ~= nil and w2[3]:match("^ └─restatement") ~= nil
+  and text_col(w2[2], "that") == text_col(w2[3], "and"),
+  vim.inspect(w2))
+-- Direct nested test matching exact user diagrams with rst/ori/HEAD
+vim.api.nvim_buf_set_lines(bw, 0, -1, false, {
+  "But do not overlook this one fact, beloved,",
+  "─HEAD── that with the Lord one day is as a thousand years,",
+  " └─rst─ and a thousand years as one day.",
+})
+-- Step 3: group line 1 with already-grouped 2-3 (equal prominence!)
+group.apply(bw, 1, 3, "equal")
+local w3 = buf_lines(bw)
+check("2pet step 3: group 1 + HEAD-rst 2-3 preserves inner subgroup verbatim",
+  w3[1] == "┌─────── But do not overlook this one fact, beloved,"
+  and w3[2] == "└─HEAD── that with the Lord one day is as a thousand years,"
+  and w3[3] == "  └─rst─ and a thousand years as one day.",
+  vim.inspect(w3))
+-- Step 4: label outer group orientation-HEAD (full style)
+group.apply_relation(bw, 1, 3, "orientation-HEAD", { style = "full" })
+local w4 = buf_lines(bw)
+check("2pet step 4: orientation-HEAD (full) matches nested band grammar",
+  w4[1] == " ┌─orientation─────── But do not overlook this one fact, beloved,"
+  and w4[2] == "─HEAD──────────HEAD── that with the Lord one day is as a thousand years,"
+  and w4[3] == "               └─rst─ and a thousand years as one day.",
+  vim.inspect(w4))
+-- Step 5: ungroup outer peels ONLY outer wrapper, keeping inner 2-3 intact!
+group.apply(bw, 1, 3, "ungroup")
+local w5 = buf_lines(bw)
+check("2pet step 5: ungroup outer preserves inner HEAD-rst subgroup",
+  w5[1] == "But do not overlook this one fact, beloved,"
+  and w5[2] == "─HEAD── that with the Lord one day is as a thousand years,"
+  and w5[3] == " └─rst─ and a thousand years as one day.",
+  vim.inspect(w5))
+-- Step 6: label outer with abbrev style (H for HEAD, ori for orientation)
+group.apply_relation(bw, 1, 3, "orientation-HEAD", { style = "abbrev" })
+local w6 = buf_lines(bw)
+check("2pet step 6: orientation-HEAD (abbrev) uses H + ori",
+  w6[1] == " ┌─ori─────── But do not overlook this one fact, beloved,"
+  and w6[2] == "─H─────HEAD── that with the Lord one day is as a thousand years,"
+  and w6[3] == "       └─rst─ and a thousand years as one day.",
+  vim.inspect(w6))
+vim.api.nvim_buf_delete(bw, { force = true })
 
 -- ── selection_range reuses the last visual selection ──────────────────
 local b6 = vim.api.nvim_create_buf(false, true)

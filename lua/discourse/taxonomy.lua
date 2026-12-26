@@ -253,6 +253,120 @@ function M.attach_for(rel)
   return "child-of-previous"
 end
 
+--- Fallback abbreviations for common discourse labels when a relation entry
+--- does not supply explicit `head_abbrev` / `support_abbrev`.
+local DEFAULT_ABBREV = {
+  head = "H",
+  action = "ACT",
+  manner = "mn",
+  restatement = "rst",
+  orientation = "ori",
+  ground = "gnd",
+  inference = "inf",
+  means = "mns",
+  purpose = "pur",
+  result = "res",
+  explanation = "exp",
+  concession = "csv",
+  concessive = "csv",
+  contraexpectation = "ctx",
+  series = "ser",
+  progression = "prg",
+  alternative = "alt",
+  comparison = "cmp",
+  negative = "neg",
+  positive = "pos",
+  question = "q",
+  answer = "ans",
+  idea = "id",
+  bilateral = "bil",
+  conditional = "cnd",
+  temporal = "tmp",
+  locative = "loc",
+  situation = "sit",
+  response = "rsp",
+}
+
+---@param raw string|nil
+---@return string|nil
+local function default_abbrev(raw)
+  if not raw or raw == "" then
+    return nil
+  end
+  local key = raw:lower()
+  if DEFAULT_ABBREV[key] then
+    return DEFAULT_ABBREV[key]
+  end
+  if #raw <= 3 then
+    return raw
+  end
+  return raw:sub(1, 3)
+end
+
+--- Resolve pair labels and default head placement for a relation tag.
+--- Casing is enforced universally: HEAD = ALL CAPS, support = all lowercase.
+---@param rel table|nil relation entry from the active vocabulary
+---@param style "abbrev"|"full"|nil defaults to config ss.label_style ("abbrev")
+---@param fallback_tag string|nil raw tag string when rel is nil
+---@return { head: "first"|"last"|"equal", head_label: string|nil, support_label: string|nil }
+function M.pair_labels(rel, style, fallback_tag)
+  if not style then
+    local cfg = require("discourse.config").get("ss")
+    style = (cfg and cfg.label_style) or "abbrev"
+  end
+  local tag = (rel and rel.tag) or fallback_tag or ""
+  local attach = rel and M.attach_for(rel) or "child-of-previous"
+
+  -- Determine default head placement.
+  local head_dir = rel and rel.head or nil
+  if not head_dir then
+    if attach == "sibling" and not tag:find("-", 1, true) then
+      head_dir = "equal"
+    elseif tag:lower():match("%-head$") or tag:lower():match("^orientation") then
+      head_dir = "last"
+    else
+      head_dir = "first"
+    end
+  end
+
+  local head_full = rel and rel.head_full or nil
+  local head_abbrev = rel and rel.head_abbrev or nil
+  local supp_full = rel and rel.support_full or nil
+  local supp_abbrev = rel and rel.support_abbrev or nil
+
+  if not head_full or not supp_full then
+    local a, b = tag:match("^([^%-]+)%-(.+)$")
+    if a and b then
+      if head_dir == "last" then
+        supp_full = supp_full or a
+        head_full = head_full or b
+      else
+        head_full = head_full or a
+        supp_full = supp_full or b
+      end
+    elseif head_dir == "equal" then
+      supp_full = supp_full or tag
+    elseif tag:upper() == "HEAD" then
+      head_full = head_full or "HEAD"
+    else
+      head_full = head_full or "HEAD"
+      supp_full = supp_full or tag
+    end
+  end
+
+  head_abbrev = head_abbrev or default_abbrev(head_full)
+  supp_abbrev = supp_abbrev or default_abbrev(supp_full)
+
+  local h_raw = (style == "full") and head_full or head_abbrev
+  local s_raw = (style == "full") and supp_full or supp_abbrev
+
+  return {
+    head = head_dir,
+    head_label = (head_dir ~= "equal" and h_raw and h_raw ~= "") and h_raw:upper() or nil,
+    support_label = (s_raw and s_raw ~= "") and s_raw:lower() or nil,
+  }
+end
+
 --- Reload the file (tests, reload flows).
 function M.reset()
   M.load(M.file or M.default_path())

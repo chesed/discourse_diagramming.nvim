@@ -2,7 +2,7 @@
 
 A unified Neovim plugin for exegetical and discourse-diagramming tools: Semantic Structure diagrams, thought-flow phrasing, and (eventually) syntactical diagrams — under one `discourse` namespace and one `require("discourse").setup()`.
 
-> **Status:** `ss` is feature-complete (Milestone 1 + the 2026-12 margin-grammar redesign); `phrase` is stabilized (Milestone 2). All test suites green. See [PLANS.md](PLANS.md) for the roadmap, [DESIGN.md](DESIGN.md) for the formal margin grammar, and [AGENTS.md](AGENTS.md) for architecture and contributor/agent guidelines.
+> **Status:** `ss` is feature-complete (Milestone 1 + the nested Horizontal Tree band grammar in `lua/discourse/ss/tree.lua`); `phrase` is stabilized (Milestone 2). All 6 test suites green (**253 checks**). See [PLANS.md](PLANS.md) for the roadmap, [DESIGN.md](DESIGN.md) for the nested band grammar, and [AGENTS.md](AGENTS.md) for architecture and continuation instructions.
 
 ## Design philosophy
 
@@ -38,6 +38,8 @@ A unified Neovim plugin for exegetical and discourse-diagramming tools: Semantic
       enabled = true,
       mode = "simple", -- "simple" | "dual" | "bracket"
       taxonomy = "default", -- default | biblearc | sil | your own via taxonomy_file
+      label_style = "abbrev", -- "abbrev" | "full" (HEAD uppercase, support lowercase)
+      bracket_labels = false, -- true emits [H]/[rst]; false emits bare H/rst
       keymaps = {
         pick_relation = "<leader>sr",
         group = "<leader>ss",
@@ -96,12 +98,12 @@ Available (registered by `plugin/discourse.lua` at startup):
 
 - `:SSPreview` — toggle the live preview window (re-renders on `TextChanged` / `InsertLeave`)
 - `:SSMode {simple|dual|bracket}` — set the buffer-local render mode (tab completion; no arg reports current)
-- `:SSPickRelation` — relationship picker: place or replace `[Tag]` on the cursor line or across a visual selection; also triggered by `<leader>sr` (config `ss.keymaps.pick_relation`) and by typing `[` at tag position in insert mode
-- `:SSGroup` — bottom-up grouping: on a single line enters the `j`/`k` grow-flow (`j` grows the group, `k` shrinks it, `<CR>` confirms, `<Esc>` restores); on a visual range opens the float **group dialog** (`j`/`k` cursor line, `h`/`l` demote/promote prominence, `<CR>` writes back, `<Esc>`/`q` cancels, `g` graduates to the picker); also on `<leader>ss`
-- `:SSSubHeadFirst` / `:SSSubHeadLast` — group the selection as a subordinate node with the head on the first / last line
-- `:SSSwapHead` — exchange head/support roles between the selection's end lines (order swap)
-- `:SSUngroup` — move the selection one level out (`<leader>su`)
-- `:SSRefresh` — re-emit the buffer's margins from its parsed structure (repair after hand edits)
+- `:SSPickRelation` — relationship picker: standalone on 2+ ungrouped lines groups them first, then applies the pair label (HEAD uppercase, support lowercase, abbreviated by default); on a single plain/old-DSL line inserts/replaces `[Tag]`; also triggered by `<leader>sr` (config `ss.keymaps.pick_relation`) and by typing `[` at tag position in insert mode
+- `:SSGroup` — decoupled bottom-up grouping (never alters existing labels): on a single line enters the `j`/`k` grow-flow (`j` groups downward with the next line, `k` groups upward with the previous line, `g` confirms and opens the label picker, `<CR>` confirms, `<Esc>` restores); on a visual range opens the float **group dialog** over top-level child units (`j`/`k` move unit, `h` make HEAD, `l` demote to support, `=` equal prominence, `s` swap head/support, `g` graduate to label picker live, `<CR>` apply, `<Esc>`/`q` cancel); also on `<leader>ss`
+- `:SSSubHeadFirst` / `:SSSubHeadLast` — group the selection as a subordinate node with the head on the first / last line (inner subgroups preserved)
+- `:SSSwapHead` — exchange head/support roles on the outer group (symmetric `head-first` ↔ `head-last`)
+- `:SSUngroup` — peel the outer group wrapper while preserving inner subgroups (`<leader>su`)
+- `:SSRefresh` — re-emit the buffer's margins from its parsed nested tree (repairs hand edits and legacy `[TAG] └─` lines)
 - `:SSExportText` — write the rendered grid to `<name>.txt`
 - `:SSExportHtml` — write the grid inside a `<pre>` block + mono CSS
 - `:SSExportMarkdown` — write the grid inside a fenced code block
@@ -112,10 +114,11 @@ All exports write **next to the source file** by default; scratch/unamed buffers
 Relationship vocabularies live in `taxonomy.toml` (default / biblearc / sil);
 switch with `ss.taxonomy`, supply your own file with `ss.taxonomy_file`.
 
-The file itself is the diagram: the left margin carries the Horizontal Tree
-grammar (lead-in, junction glyphs, `[TAG]`, dash fill — see DESIGN.md). The
-grouping commands maintain those margins; alignment is compact-left /
-aligned-right by construction.
+The file itself is the diagram: the left margin carries the nested Horizontal
+Tree band grammar (`lua/discourse/ss/tree.lua` — see [DESIGN.md](DESIGN.md)).
+Each group owns one horizontal band left of its children; HEAD labels are
+uppercase (`H`/`HEAD`), support labels are lowercase (`rst`/`ori`/`mn`), bare
+and abbreviated by default (`ss.label_style`, `ss.bracket_labels`).
 
 ### Mode Resolution Precedence
 
