@@ -95,15 +95,15 @@ attach-rule wiring from the picker, phrase module (Milestone 2).
 ---
 
 ## Milestone 2: `phrase` Module — Stabilization (Priority #2)
-- [ ] Reuse `discourse.util.indent` and `discourse.util.picker`.
-- [ ] Fix `move_phrase_up` / `move_phrase_down` to swap actual line ranges and preserve cursor column.
-- [ ] Harden `get_phrase_range` against blank lines and mixed tabs/spaces.
-- [ ] Batch edits in `indent_phrase` / `outdent_phrase` respecting `shiftwidth` / `expandtab`.
-- [ ] Guard connector insertion against duplicates.
-- [ ] Rewrite punctuation jumps with `vim.fn.searchpos` and safe no-match handling.
-- [ ] Make `clean_and_split` configurable (do not unconditionally strip digits).
-- [ ] Move keymaps out of `plugin/` into `setup(opts)`.
-- [ ] Add unit tests in `tests/phrase_core_spec.lua`.
+- [x] Reuse `discourse.util.indent` and `discourse.util.picker`.
+- [x] Fix `move_phrase_up` / `move_phrase_down` to swap actual line ranges and preserve cursor column.
+- [x] Harden `get_phrase_range` against blank lines and mixed tabs/spaces.
+- [x] Batch edits in `indent_phrase` / `outdent_phrase` respecting `shiftwidth` / `expandtab`.
+- [x] Guard connector insertion against duplicates.
+- [x] Rewrite punctuation jumps with `vim.fn.searchpos` and safe no-match handling.
+- [x] Make `clean_and_split` configurable (do not unconditionally strip digits).
+- [x] Move keymaps out of `plugin/` into `setup(opts)`.
+- [x] Add unit tests in `tests/phrase_core_spec.lua`.
 
 ---
 

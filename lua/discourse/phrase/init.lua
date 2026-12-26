@@ -1,59 +1,57 @@
-local core = require("phrase-nvim.core")
-local ui = require("phrase-nvim.ui")
+--- phrase module bootstrap: commands and keymaps.
+---
+--- Keymaps and commands are registered by setup() from resolved config
+--- (phrase.keymaps), never at require time, so a user who disables the
+--- module or remaps keys is never fought by startup side effects.
 
--- Commands
-vim.api.nvim_create_user_command("PhraseIndent", function()
-    core.indent_phrase()
-end, {})
+local core = require("discourse.phrase.core")
+local ui = require("discourse.phrase.ui")
+local config = require("discourse.config")
 
-vim.api.nvim_create_user_command("PhraseOutdent", function()
-    core.outdent_phrase()
-end, {})
+local M = {}
 
-vim.api.nvim_create_user_command("PhraseMoveUp", function()
-    core.move_phrase_up()
-end, {})
+--- Register phrase commands and keymaps from resolved config.
+---@param opts table|nil optional overrides (merged into config by the caller)
+function M.setup(opts)
+  if opts then
+    config.setup(opts)
+  end
+  local k = (config.get("phrase") or {}).keymaps or {}
 
-vim.api.nvim_create_user_command("PhraseMoveDown", function()
-    core.move_phrase_down()
-end, {})
+  local function command(name, fn)
+    pcall(vim.api.nvim_del_user_command, name)
+    vim.api.nvim_create_user_command(name, fn, {})
+  end
 
-vim.api.nvim_create_user_command("PhraseConnector", function()
-    local connectors = ui.get_connectors()
-    vim.ui.select(connectors, {
-        prompt = "Select a connector: ",
-    }, function(choice, index)
-        if choice then
-            ui.insert_connector_by_choice(choice)
-        end
+  command("PhraseIndent", function() core.indent_phrase() end)
+  command("PhraseOutdent", function() core.outdent_phrase() end)
+  command("PhraseMoveUp", function() core.move_phrase_up() end)
+  command("PhraseMoveDown", function() core.move_phrase_down() end)
+  command("PhraseBreak", function() core.break_line() end)
+  command("PhraseNextPunct", function() core.jump_after_next_punct() end)
+  command("PhrasePrevPunct", function() core.jump_before_prev_punct() end)
+  command("PhraseClean", function() core.clean_and_split() end)
+  command("PhraseConnector", function()
+    ui.choose_connector(function(choice)
+      ui.insert_connector_by_choice(choice)
     end)
-end, {})
+  end)
 
-vim.api.nvim_create_user_command("PhraseBreak", function()
-    core.break_line()
-end, {})
+  local function map(key, name, desc)
+    if type(key) == "string" and key ~= "" then
+      pcall(vim.keymap.del, "n", key)
+      vim.keymap.set("n", key, "<cmd>" .. name .. "<CR>", { desc = desc })
+    end
+  end
+  map(k.indent, "PhraseIndent", "phrase: indent block")
+  map(k.outdent, "PhraseOutdent", "phrase: outdent block")
+  map(k.move_up, "PhraseMoveUp", "phrase: move block up")
+  map(k.move_down, "PhraseMoveDown", "phrase: move block down")
+  map(k.connector, "PhraseConnector", "phrase: insert connector")
+  map(k["break"], "PhraseBreak", "phrase: break line")
+  map(k.next_punct, "PhraseNextPunct", "phrase: jump after next punctuation")
+  map(k.prev_punct, "PhrasePrevPunct", "phrase: jump before previous punctuation")
+  map(k.clean, "PhraseClean", "phrase: clean and split")
+end
 
-vim.api.nvim_create_user_command("PhraseNextPunct", function()
-    core.jump_after_next_punct()
-end, {})
-
-vim.api.nvim_create_user_command("PhrasePrevPunct", function()
-    core.jump_before_prev_punct()
-end, {})
-
-vim.api.nvim_create_user_command("PhraseClean", function()
-    core.clean_and_split()
-end, {})
-
--- Keybindings
-vim.keymap.set("n", "<leader>pi", "<cmd>PhraseIndent<CR>", { desc = "Phrase Indent" })
-vim.keymap.set("n", "<leader>po", "<cmd>PhraseOutdent<CR>", { desc = "Phrase Outdent" })
-vim.keymap.set("n", "<leader>pu", "<cmd>PhraseMoveUp<CR>", { desc = "Phrase Move Up" })
-vim.keymap.set("n", "<leader>pd", "<cmd>PhraseMoveDown<CR>", { desc = "Phrase Move Down" })
-vim.keymap.set("n", "<leader>pc", "<cmd>PhraseConnector<CR>", { desc = "Phrase Connector" })
-
-vim.keymap.set("n", "<leader>ps", "<cmd>PhraseBreak<CR>", { desc = "Phrase Split (Break Line)" })
-vim.keymap.set("n", "<leader>pf", "<cmd>PhraseNextPunct<CR>", { desc = "Phrase Next Punctuation" })
-vim.keymap.set("n", "<leader>pb", "<cmd>PhrasePrevPunct<CR>", { desc = "Phrase Previous Punctuation" })
-
-vim.keymap.set("n", "<leader>pclean", "<cmd>PhraseClean<CR>", { desc = "Phrase Clean (Remove Numbers & Split)" })
+return M

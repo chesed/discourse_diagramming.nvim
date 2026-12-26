@@ -86,6 +86,23 @@ Relationship vocabularies live in taxonomy.toml: named vocabularies
 tree plus its relationship tags. Switch with ss.taxonomy; override with
 ss.taxonomy_file. The picker and :SSGroup read the active vocabulary.
 
+### Phrase commands
+
+The `phrase` module works on plain-text buffers (keymaps from
+`config phrase.keymaps`, commands registered by `require("discourse").setup`):
+
+- `:PhraseIndent` / `:PhraseOutdent` — shift the phrase block under the cursor
+  by one `shiftwidth` step (batched; one undo entry)
+- `:PhraseMoveUp` / `:PhraseMoveDown` — rotate the block one line; the cursor
+  keeps its column
+- `:PhraseBreak` — break the cursor line and return to Normal mode
+- `:PhraseNextPunct` / `:PhrasePrevPunct` — jump to the character after the
+  next / before the previous punctuation (`searchpos`, safe no-match)
+- `:PhraseConnector` — picker over `phrase.connectors`; insertion guards
+  duplicates
+- `:PhraseClean` — join, optionally strip digits (`phrase.clean.strip_digits`),
+  split on `phrase.clean.split_on`, trim
+
 ==============================================================================
 CONFIGURATION                                                     *discourse-config*
 

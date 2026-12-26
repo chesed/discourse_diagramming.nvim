@@ -27,6 +27,12 @@ function M.setup(opts)
   if ss_opts and ss_opts.relationships then
     taxonomy.merge_relationships(ss_opts.relationships)
   end
+
+  -- phrase module: commands + keymaps from resolved config (disabled by
+  -- phrase.enabled = false)
+  if (config.get("phrase") or {}).enabled ~= false then
+    require("discourse.phrase").setup(opts)
+  end
 end
 
 --- Currently resolved options (whole table, or one section by name).

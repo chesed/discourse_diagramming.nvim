@@ -9,7 +9,7 @@ A unified Neovim plugin for exegetical and discourse-diagramming tools, includin
 | Module | Status | Description |
 | :--- | :--- | :--- |
 | **`ss`** | Priority #1 (in design) | Semantic Structure diagrams from an indentation-and-tag DSL, with 3 render modes (Simple tree, Dual-column display, Biblearc left-bracketing), live preview, relationship picker, and text/HTML/Markdown/LaTeX export over a canonical Unicode grid. |
-| **`phrase`** | Migrating | Thought-flow phrasing tools: block indent/outdent/move, logical connectors, punctuation navigation, and text cleanup. |
+| **`phrase`** | Stabilized (Milestone 2) | Thought-flow phrasing tools: block indent/outdent/move, logical connectors, punctuation navigation, and text cleanup; keymaps + commands from `phrase.keymaps` config. |
 | *Future* | Planned | Additional diagramming tools (e.g., arcing, chiasm, sentence flow) as sibling modules under `lua/discourse/<module>/`. |
 
 ## Installation (`lazy.nvim`)

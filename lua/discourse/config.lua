@@ -42,6 +42,34 @@ M.defaults = {
   },
   phrase = {
     enabled = true,
+    punct = "[.,!?;:]",
+    clean = {
+      strip_digits = true, -- remove verse numbers when cleaning
+      split_on = "[.,!?;:]", -- split pattern for clean_and_split
+    },
+    connectors = {
+      "->",
+      "[because]",
+      "[although]",
+      "[therefore]",
+      "[but]",
+      "[and]",
+      "[if]",
+      "[since]",
+      "[while]",
+      "[unless]",
+    },
+    keymaps = {
+      indent = "<leader>pi",
+      outdent = "<leader>po",
+      move_up = "<leader>pu",
+      move_down = "<leader>pd",
+      connector = "<leader>pc",
+      ["break"] = "<leader>ps",
+      next_punct = "<leader>pf",
+      prev_punct = "<leader>pb",
+      clean = "<leader>pclean",
+    },
   },
 }
 

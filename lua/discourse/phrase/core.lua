@@ -1,151 +1,248 @@
+--- phrase core: line/block operations over plain-text buffers.
+---
+--- Reuses discourse.util.indent (tab-aware widths); buffer mutations are
+--- batched (one nvim_buf_set_lines per operation = one undo entry); indent
+--- steps respect shiftwidth / expandtab; punctuation jumps use searchpos with
+--- safe no-match handling.
+
+local indent = require("discourse.util.indent")
+local config = require("discourse.config")
+
 local M = {}
 
--- Helper: Get the indentation level of a line
-local function get_indent(bufnr, line_idx)
-    local line = vim.api.nvim_buf_get_lines(bufnr, line_idx - 1, line_idx, false)[1]
-    if not line then return 0 end
-    return #line:match("^%s*")
+---@param bufnr integer|nil
+---@return integer
+local function resolve_buf(bufnr)
+  return bufnr or vim.api.nvim_get_current_buf()
 end
 
--- Helper: Identify the range of the current phrase block (start_line to end_line)
-local function get_phrase_range(bufnr, start_line)
-    local start_indent = get_indent(bufnr, start_line)
-    local end_line = start_line
-    local buflines = vim.api.nvim_buf_line_count(bufnr)
+---@param bufnr integer
+---@return integer
+local function tabstop(bufnr)
+  return vim.bo[resolve_buf(bufnr)].tabstop
+end
 
-    for i = start_line + 1, buflines do
-        local indent = get_indent(bufnr, i)
-        if indent <= start_indent then
-            break
-        end
-        end_line = i
+---@param bufnr integer
+---@return integer
+local function shift(bufnr)
+  local sw = vim.bo[resolve_buf(bufnr)].shiftwidth
+  if sw == 0 then
+    sw = tabstop(bufnr)
+  end
+  return math.max(1, sw)
+end
+
+--- Leading indent of a line in columns (tabs expanded).
+---@param line string
+---@param ts integer|nil
+---@return integer
+function M.indent_width(line, ts)
+  return indent.indent_width(line, ts or 8)
+end
+
+--- Remove up to `cols` expanded columns of leading whitespace.
+---@param line string
+---@param cols integer
+---@param ts integer
+---@return string
+local function strip_indent(line, cols, ts)
+  local i = 1
+  local n = #line
+  local col = 0
+  while i <= n and col < cols do
+    local c = line:sub(i, i)
+    if c == " " then
+      col = col + 1
+      i = i + 1
+    elseif c == "\t" then
+      col = col - (col % ts) + ts
+      i = i + 1
+    else
+      break
     end
-    return start_line, end_line
+  end
+  return line:sub(i)
 end
 
--- Core Function: Indent a phrase block
-function M.indent_phrase()
-    local bufnr = vim.api.nvim_get_current_buf()
-    local cursor = vim.api.nvim_win_get_cursor(0)
-    local start_line = cursor[1]
+--- Range of the phrase block under the cursor line.
+--- Blank lines are absorbed (they never terminate a phrase); a cursor on a
+--- blank line anchors to the next non-blank line. Indent widths are
+--- tab-aware, so mixed tabs/spaces compare consistently.
+---@param bufnr integer|nil
+---@param start_line integer
+---@return integer start
+---@return integer end
+function M.get_phrase_range(bufnr, start_line)
+  local b = resolve_buf(bufnr)
+  local ts = tabstop(b)
+  local n = vim.api.nvim_buf_line_count(b)
+  local function line_at(i)
+    return vim.api.nvim_buf_get_lines(b, i - 1, i, false)[1] or ""
+  end
 
-    local start_idx, end_idx = get_phrase_range(bufnr, start_line)
-
-    for i = start_idx, end_idx do
-        local line = vim.api.nvim_buf_get_lines(bufnr, i - 1, i, false)[1]
-        if line then
-            vim.api.nvim_buf_set_lines(bufnr, i - 1, i, false, { "    " .. line })
-        end
+  local anchor = start_line
+  if line_at(anchor):match("^%s*$") then
+    for i = anchor, n do
+      if not line_at(i):match("^%s*$") then
+        anchor = i
+        break
+      end
     end
-end
-
--- Core Function: Outdent a phrase block
-function M.outdent_phrase()
-    local bufnr = vim.api.nvim_get_current_buf()
-    local cursor = vim.api.nvim_win_get_cursor(0)
-    local start_line = cursor[1]
-
-    local start_idx, end_idx = get_phrase_range(bufnr, start_line)
-
-    for i = start_idx, end_idx do
-        local line = vim.api.nvim_buf_get_lines(bufnr, i - 1, i, false)[1]
-        if line then
-            -- Remove up to 4 leading spaces
-            local new_line = line:gsub("^%s%s%s%s", "")
-            vim.api.nvim_buf_set_lines(bufnr, i - 1, i, false, { new_line })
-        end
+  end
+  local start_indent = M.indent_width(line_at(anchor), ts)
+  local end_line = anchor
+  local i = anchor + 1
+  while i <= n do
+    local l = line_at(i)
+    if not l:match("^%s*$") then
+      if M.indent_width(l, ts) <= start_indent then
+        break
+      end
+      end_line = i
     end
+    i = i + 1
+  end
+  return anchor, end_line
 end
 
--- Core Function: Move phrase block up
-function M.move_phrase_up()
-    local bufnr = vim.api.nvim_get_current_buf()
-    local cursor = vim.api.nvim_win_get_cursor(0)
-    local start_line = cursor[1]
-
-    local start_idx, end_idx = get_phrase_range(bufnr, start_line)
-    if start_idx <= 1 then return end
-
-    local lines = vim.api.nvim_buf_get_lines(bufnr, start_idx - 1, end_idx + 1, false)
-    -- Shift lines up by 1
-    vim.api.nvim_buf_set_lines(bufnr, start_idx - 1, end_idx, false, lines)
-    -- Clear the old position
-    vim.api.nvim_buf_set_lines(bufnr, end_idx, end_idx + 1, false, { "" })
-
-    -- Restore cursor position
-    vim.api.nvim_win_set_cursor(0, { start_line - 1, 0 })
+--- Indent the phrase block under the cursor by one shiftwidth step.
+---@param bufnr integer|nil
+---@return boolean ok
+function M.indent_phrase(bufnr)
+  local b = resolve_buf(bufnr)
+  local s, e = M.get_phrase_range(b, vim.api.nvim_win_get_cursor(0)[1])
+  local pad = vim.bo[b].expandtab and string.rep(" ", shift(b)) or "\t"
+  local lines = vim.api.nvim_buf_get_lines(b, s - 1, e, false)
+  for i, l in ipairs(lines) do
+    lines[i] = pad .. l
+  end
+  vim.api.nvim_buf_set_lines(b, s - 1, e, false, lines)
+  return true
 end
 
--- Core Function: Move phrase block down
-function M.move_phrase_down()
-    local bufnr = vim.api.nvim_get_current_buf()
-    local cursor = vim.api.nvim_win_get_cursor(0)
-    local start_line = cursor[1]
-
-    local start_idx, end_idx = get_phrase_range(bufnr, start_line)
-    local buflines = vim.api.nvim_buf_line_count(bufnr)
-    if end_idx >= buflines then return end
-
-    local lines = vim.api.nvim_buf_get_lines(bufnr, start_idx - 1, end_idx + 1, false)
-    -- Shift lines down by 1
-    vim.api.nvim_buf_set_lines(bufnr, start_idx, end_idx + 2, false, lines)
-    -- Clear the old position
-    vim.api.nvim_buf_set_lines(bufnr, start_idx - 1, start_idx, false, { "" })
-
-    -- Restore cursor position
-    vim.api.nvim_win_set_cursor(0, { start_line + 1, 0 })
+--- Outdent the phrase block under the cursor by up to one step.
+---@param bufnr integer|nil
+---@return boolean ok
+function M.outdent_phrase(bufnr)
+  local b = resolve_buf(bufnr)
+  local s, e = M.get_phrase_range(b, vim.api.nvim_win_get_cursor(0)[1])
+  local step = shift(b)
+  local ts = tabstop(b)
+  local lines = vim.api.nvim_buf_get_lines(b, s - 1, e, false)
+  for i, l in ipairs(lines) do
+    lines[i] = strip_indent(l, step, ts)
+  end
+  vim.api.nvim_buf_set_lines(b, s - 1, e, false, lines)
+  return true
 end
 
--- NEW: Break line at cursor and return to Normal mode
+--- Rotate the phrase block up one line; the preceding line moves below it.
+--- The cursor keeps its column.
+---@param bufnr integer|nil
+---@return boolean ok false when the block is already at the top
+function M.move_phrase_up(bufnr)
+  local b = resolve_buf(bufnr)
+  local cursor = vim.api.nvim_win_get_cursor(0)
+  local s, e = M.get_phrase_range(b, cursor[1])
+  if s <= 1 then
+    return false
+  end
+  local rows = vim.api.nvim_buf_get_lines(b, s - 2, e, false)
+  local block = {}
+  for i = 2, #rows do
+    block[#block + 1] = rows[i]
+  end
+  block[#block + 1] = rows[1]
+  vim.api.nvim_buf_set_lines(b, s - 2, e, false, block)
+  local col = math.min(cursor[2], #(block[1] or ""))
+  vim.api.nvim_win_set_cursor(0, { s - 1, col })
+  return true
+end
+
+--- Rotate the phrase block down one line; the following line moves above it.
+--- The cursor keeps its column.
+---@param bufnr integer|nil
+---@return boolean ok false when the block is already at the bottom
+function M.move_phrase_down(bufnr)
+  local b = resolve_buf(bufnr)
+  local cursor = vim.api.nvim_win_get_cursor(0)
+  local s, e = M.get_phrase_range(b, cursor[1])
+  local n = vim.api.nvim_buf_line_count(b)
+  if e >= n then
+    return false
+  end
+  local rows = vim.api.nvim_buf_get_lines(b, s - 1, e + 1, false)
+  local block = {}
+  for i = 1, #rows - 1 do
+    block[#block + 1] = rows[i]
+  end
+  table.insert(block, 1, rows[#rows])
+  vim.api.nvim_buf_set_lines(b, s - 1, e + 1, false, block)
+  local col = math.min(cursor[2], #(block[2] or ""))
+  vim.api.nvim_win_set_cursor(0, { s + 1, col })
+  return true
+end
+
+--- Break the cursor line at the cursor and return to Normal mode.
 function M.break_line()
-    vim.cmd("normal! i<CR><Esc>")
+  vim.cmd("normal! i<CR><Esc>")
 end
 
--- NEW: Jump to char immediately following next punctuation
-function M.jump_after_next_punct()
-    local pattern = "[.,!?;:]"
-    local found = vim.fn.search(pattern, "")
-    if found ~= 0 then
-        vim.cmd("normal! l")
-    end
+--- Place the cursor on the character after the next punctuation.
+---@param bufnr integer|nil
+---@return boolean ok false when no punctuation matches
+function M.jump_after_next_punct(bufnr)
+  resolve_buf(bufnr)
+  local pat = (config.get("phrase") or {}).punct or "[.,!?;:]"
+  local pos = vim.fn.searchpos(pat, "")
+  local r = pos[1]
+  if r == 0 then
+    return false
+  end
+  local c = pos[2]
+  vim.api.nvim_win_set_cursor(0, { r, c })
+  return true
 end
 
--- NEW: Jump to char immediately preceding next punctuation (searching backward)
-function M.jump_before_prev_punct()
-    local pattern = "[.,!?;:]"
-    local found = vim.fn.search(pattern, "b")
-    if found ~= 0 then
-        vim.cmd("normal! h")
-    end
+--- Place the cursor on the character before the previous punctuation.
+---@param bufnr integer|nil
+---@return boolean ok false when no punctuation matches
+function M.jump_before_prev_punct(bufnr)
+  resolve_buf(bufnr)
+  local pat = (config.get("phrase") or {}).punct or "[.,!?;:]"
+  local pos = vim.fn.searchpos(pat, "b")
+  local r = pos[1]
+  if r == 0 then
+    return false
+  end
+  local c = pos[2]
+  vim.api.nvim_win_set_cursor(0, { r, math.max(0, c - 1) })
+  return true
 end
 
--- NEW: Clean and Split
-function M.clean_and_split()
-    local bufnr = vim.api.nvim_get_current_buf()
-    local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-
-    -- Join everything into one giant string to process globally
-    local text = table.concat(lines, " ")
-
-    -- 1. Remove all digits (verse numbers)
+--- Join the buffer, optionally strip digits, split on punctuation, trim.
+--- Behaviour follows config phrase.clean (strip_digits, split_on).
+---@param bufnr integer|nil
+---@return integer lines written
+function M.clean_and_split(bufnr)
+  local b = resolve_buf(bufnr)
+  local lines = vim.api.nvim_buf_get_lines(b, 0, -1, false)
+  local text = table.concat(lines, " ")
+  local clean = (config.get("phrase") or {}).clean or {}
+  if clean.strip_digits then
     text = text:gsub("%d+", "")
-
-    -- 2. Split by punctuation followed by space/newline
-    -- We use a capture to keep the punctuation mark itself
-    text = text:gsub("([.,!?;:])%s*", "%1\n")
-
-    -- 3. Clean up extra whitespace/empty lines resulting from the split
-    local new_lines = {}
-    for line in text:gmatch("[^\r\n]+") do
-        -- Trim leading/trailing whitespace from each new line
-        local trimmed = line:gsub("^%s*", ""):gsub("%s*$", "")
-        if trimmed ~= "" then
-            table.insert(new_lines, trimmed)
-        end
+  end
+  local pat = clean.split_on or "[.,!?;:]"
+  text = text:gsub("(" .. pat .. ")%s*", "%1\n")
+  local out = {}
+  for line in text:gmatch("[^\r\n]+") do
+    local trimmed = line:gsub("^%s+", ""):gsub("%s+$", "")
+    if trimmed ~= "" then
+      out[#out + 1] = trimmed
     end
-
-    -- Update the buffer
-    vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, new_lines)
+  end
+  vim.api.nvim_buf_set_lines(b, 0, -1, false, out)
+  return #out
 end
 
 return M
