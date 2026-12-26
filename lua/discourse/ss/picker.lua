@@ -20,13 +20,50 @@ local M = {}
 --- Sentinel picker entry for ad-hoc tag creation.
 M.NEW_TAG = "+ New tag"
 
---- Pure: apply `tag` at tag position (start of line content) of one line.
---- An existing `[OldTag]` at tag position is replaced (suffix preserved);
---- otherwise "[Tag] " is inserted before the content.
+--- Pure: apply `tag` at tag position of one line.
+---   * Plain / old-DSL lines (no box-drawing margin glyphs): inserts "[Tag] "
+---     after leading whitespace, or replaces an existing "[OldTag]" in place.
+---   * Horizontal Tree margin lines: places/replaces "[Tag]" inside the
+---     margin right after the junction glyph (never prepended before glyphs).
 ---@param line string
 ---@param tag string
 ---@return string
 function M.apply_to_line(line, tag)
+  local parser = require("discourse.ss.parser")
+  local run, w, vcol, _, existing_tag = parser._scan_margin(line)
+  local has_box = run:find("┌", 1, true) ~= nil
+    or run:find("└", 1, true) ~= nil
+    or run:find("├", 1, true) ~= nil
+    or run:find("┐", 1, true) ~= nil
+    or run:find("┘", 1, true) ~= nil
+    or run:find("┤", 1, true) ~= nil
+    or run:find("┬", 1, true) ~= nil
+    or run:find("┴", 1, true) ~= nil
+    or run:find("┼", 1, true) ~= nil
+    or run:find("─", 1, true) ~= nil
+    or run:find("│", 1, true) ~= nil
+
+  if has_box then
+    if existing_tag then
+      -- Replace the existing [OldTag] token inside the margin run.
+      local replaced = run:gsub("%[" .. existing_tag:gsub("([%-%%%.%+%*%?%[%]%^%$%(%)])", "%%%1") .. "%]", "[" .. tag .. "]", 1)
+      return replaced .. line:sub(w + 1)
+    end
+    -- Insert [tag] immediately after the junction glyph (at vcol) if present,
+    -- otherwise at the end of the margin run.
+    local rest = line:sub(w + 1)
+    if vcol ~= nil then
+      local byte_pos = vim.str_byteindex(run, vcol + 1)
+      local after_j = byte_pos + 1
+      local n = #run
+      while after_j <= n and run:byte(after_j) >= 0x80 and run:byte(after_j) < 0xC0 do
+        after_j = after_j + 1
+      end
+      return run:sub(1, after_j - 1) .. "[" .. tag .. "]" .. run:sub(after_j) .. rest
+    end
+    return run .. "[" .. tag .. "] " .. rest
+  end
+
   local indent, rest = line:match("^(%s*)(.*)$")
   local _, tag_end = rest:find("^%[([%w_%-]+)%]")
   if tag_end then
@@ -46,19 +83,28 @@ function M.text_column(line, tag)
 end
 
 --- Apply `tag` to rows [first_row, last_row] (1-based inclusive) of `bufnr`
---- as a single undo entry.
+--- as a single undo entry. For Horizontal Tree margin lines, re-emits the
+--- block margins so every line's dash fill and text column stay aligned.
 ---@param bufnr integer
 ---@param first_row integer
 ---@param last_row integer
 ---@param tag string
 function M.apply_range(bufnr, first_row, last_row, tag)
+  local group = require("discourse.ss.group")
   local lines = vim.api.nvim_buf_get_lines(bufnr, first_row - 1, last_row, false)
   local out = {}
+  local any_margin = false
   for _, line in ipairs(lines) do
+    if group._line_has_margin(line) then
+      any_margin = true
+    end
     out[#out + 1] = M.apply_to_line(line, tag)
   end
   local last_len = #(lines[#lines] or "")
   vim.api.nvim_buf_set_text(bufnr, first_row - 1, 0, last_row - 1, last_len, out)
+  if any_margin then
+    group.apply(bufnr, first_row, last_row, "refresh")
+  end
 end
 
 --- Picker items: active-vocabulary relations in declaration order, then the
@@ -215,8 +261,8 @@ function M.setup_keymaps()
   end
   map(km.pick_relation, M.pick, "ss: pick relationship")
   map(km.group, function()
-    require("discourse.ss.group").pick_and_group()
-  end, "ss: group selection under a relationship")
+    require("discourse.ss.group").open_for_selection()
+  end, "ss: group selection (single line: j/k flow; range: group dialog)")
   map(km.ungroup, function()
     require("discourse.ss.group").ungroup_current()
   end, "ss: ungroup selection")

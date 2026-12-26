@@ -121,6 +121,7 @@ local function scan_margin(line)
   local trunk = false
   local dash_before = false
   local box_seen = false
+  local leading_tag_width = 0
   local tag = nil
   local n = #line
   while i <= n do
@@ -138,8 +139,9 @@ local function scan_margin(line)
       box_seen = true
       if JUNCTION_CHARS[ch] then
         -- display column (0-based) of the junction: byte positions are not
-        -- display columns when multi-byte fillers precede
-        vcol = vim.str_utfindex(line, i) - 1
+        -- display columns when multi-byte fillers precede; subtract any
+        -- legacy [TAG] prefix placed before the margin so level stays accurate
+        vcol = math.max(0, (vim.str_utfindex(line, i) - 1) - leading_tag_width)
         -- trunk (head/nucleus) iff a ─ lead-in sits left of the junction
         trunk = dash_before
       elseif ch == "─" then
@@ -148,11 +150,26 @@ local function scan_margin(line)
       i = j + 1
     elseif line:sub(i, i) == "[" then
       local tok = line:match("^%[[%w_%-]+%]", i)
-      -- a tag token is margin decoration only when a box glyph precedes it on
-      -- the line; a leading [Tag] on a glyph-free line is content (old DSL)
-      if tok and not tag and box_seen then
-        tag = tok:sub(2, -2)
-        i = i + #tok
+      if tok and not tag then
+        if box_seen then
+          tag = tok:sub(2, -2)
+          i = i + #tok
+        else
+          -- Allow a [TAG] placed immediately before a box-drawing margin
+          -- (e.g. "[Restatement] └─ text") to parse as a margin tag so
+          -- hand-edited or legacy-tagged lines round-trip cleanly.
+          local after = line:match("^%s*()", i + #tok)
+          local next_b = after and line:byte(after)
+          if next_b and next_b >= 0x80 then
+            tag = tok:sub(2, -2)
+            -- Subtract the [TAG] token and at most one separator space after it,
+            -- preserving any remaining indentation before the junction glyph.
+            leading_tag_width = #tok + ((line:byte(i + #tok) == 32) and 1 or 0)
+            i = i + #tok
+          else
+            break
+          end
+        end
       else
         break
       end

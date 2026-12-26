@@ -140,8 +140,9 @@ group.dialog_confirm()
 check("dialog: confirm closes", not group.dialog_active())
 local l4 = buf_lines(b4)
 check("dialog: confirm writes margins to source",
-  l4[1]:match("^┌") ~= nil and l4[2]:match("^ ") ~= nil
-  and text_col(l4[1], "a") == text_col(l4[2], "b"),
+  l4[1]:match("^─┬") ~= nil and l4[2]:match("^ └") ~= nil
+  and text_col(l4[1], "a") == text_col(l4[2], "b")
+  and l4[3] == "c",
   vim.inspect(l4))
 group.dialog_open(b4, 1, 2)
 group.dialog_cancel()
@@ -154,12 +155,78 @@ vim.api.nvim_buf_set_lines(b5, 0, -1, false, { "a", "b" })
 group.apply(b5, 1, 2, "head-first")
 group.apply(b5, 1, 2, "swap")
 local l5 = buf_lines(b5)
-check("swap: head/support roles exchange", l5[1]:match("^┌─") ~= nil and l5[2]:match("^ ─┴") ~= nil,
+check("swap: head/support roles and depths exchange (symmetric head-last)",
+  l5[1]:match("^ ┌─") ~= nil and l5[2]:match("^─┴─") ~= nil,
   vim.inspect(l5))
+group.apply(b5, 1, 2, "swap")
+local l5b = buf_lines(b5)
+check("swap: second swap restores head-first",
+  l5b[1]:match("^─┬─") ~= nil and l5b[2]:match("^ └─") ~= nil,
+  vim.inspect(l5b))
 group.apply(b5, 1, 2, "refresh")
-check("refresh: re-emit is idempotent", buf_lines(b5)[1] == l5[1] and buf_lines(b5)[2] == l5[2],
+check("refresh: re-emit is idempotent", buf_lines(b5)[1] == l5b[1] and buf_lines(b5)[2] == l5b[2],
   vim.inspect(buf_lines(b5)))
 vim.api.nvim_buf_delete(b5, { force = true })
+
+-- ── dialog graduate (in-dialog label) + cursor sync ──────────────────
+local b7 = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_lines(b7, 0, -1, false, { "head line", "support line" })
+group.dialog_open(b7, 1, 2)
+group.dialog_move(1)
+check("dialog: cursor moves to row 2", vim.api.nvim_win_get_cursor(0)[1] == 2)
+local real_select = vim.ui.select
+vim.ui.select = function(items_, _, cb)
+  for _, it in ipairs(items_) do
+    if it:match("^%[Ground%]") then
+      cb(it)
+      return
+    end
+  end
+  cb(items_[1])
+end
+group.dialog_graduate()
+vim.ui.select = real_select
+check("dialog: graduate leaves source untouched before confirm",
+  buf_lines(b7)[2] == "support line")
+group.dialog_demote()
+group.dialog_confirm()
+local l7 = buf_lines(b7)
+check("dialog: confirm writes label inside margin with aligned text",
+  l7[1]:match("^─┬") ~= nil and l7[2]:match("^ └%[Ground%]") ~= nil
+  and text_col(l7[1], "head line") == text_col(l7[2], "support line"),
+  vim.inspect(l7))
+vim.api.nvim_buf_delete(b7, { force = true })
+
+-- ── attach rule wiring (apply_relation) ───────────────────────────────
+local b8 = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_lines(b8, 0, -1, false, { "claim", "reason" })
+group.apply_relation(b8, 1, 2, "Ground")
+local l8 = buf_lines(b8)
+check("apply_relation: subordinate Ground creates head-first + tags support",
+  l8[1]:match("^─┬") ~= nil and l8[2]:match("^ └%[Ground%]") ~= nil
+  and text_col(l8[1], "claim") == text_col(l8[2], "reason"),
+  vim.inspect(l8))
+group.apply_relation(b8, 1, 2, "Series")
+local l8b = buf_lines(b8)
+check("apply_relation: coordinate Series creates equal coord group",
+  l8b[1]:match("^┌%[Series%]") ~= nil and l8b[2]:match("^└") ~= nil,
+  vim.inspect(l8b))
+vim.api.nvim_buf_delete(b8, { force = true })
+
+-- ── refresh repairs legacy [TAG] before glyph & aligns block ──────────
+local b9 = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_lines(b9, 0, -1, false, {
+  "┌─ The Lord is not slow",
+  "[Restatement] └─ as some count slowness,",
+})
+group.apply(b9, 1, 2, "refresh")
+local l9 = buf_lines(b9)
+check("refresh: moves leading [TAG] into margin and aligns text",
+  l9[2]:match("%[Restatement%]") ~= nil
+  and not l9[2]:match("^%[")
+  and text_col(l9[1], "The Lord") == text_col(l9[2], "as some"),
+  vim.inspect(l9))
+vim.api.nvim_buf_delete(b9, { force = true })
 
 -- ── selection_range reuses the last visual selection ──────────────────
 local b6 = vim.api.nvim_create_buf(false, true)

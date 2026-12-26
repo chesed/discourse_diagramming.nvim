@@ -1,14 +1,17 @@
---- Grouping commands: adjust per-line structure, then re-emit the whole
---- buffer's margins through discourse.ss.writer (Horizontal Tree grammar,
---- DESIGN.md). Every mutation is one buffer write = one undo entry.
+--- Grouping commands: adjust per-line structure, then re-emit margins
+--- through discourse.ss.writer (Horizontal Tree grammar, DESIGN.md).
+--- Every mutation is one buffer write = one undo entry.
 ---
 --- Modes:
 ---   equal       selection becomes an equal-prominence group (coord corners)
 ---   head-first  first selected line is the trunk (head), rest support below
 ---   head-last   last selected line is the trunk, rest support above
 ---   ungroup     selection moves one level out
+---   swap        exchange head/support roles & depths between selection ends
+---   refresh     re-emit all margins from the parsed structure
 
 local parser = require("discourse.ss.parser")
+local taxonomy = require("discourse.taxonomy")
 local writer = require("discourse.ss.writer")
 
 local M = {}
@@ -18,12 +21,36 @@ local M = {}
 ---@field role "coord"|"trunk"|"support"
 ---@field glyph string|nil
 ---@field tag string|nil
+---@field bars integer[]|nil
 ---@field text string
+---@field has_margin boolean
+
+--- True when a raw source line already carries Horizontal Tree box glyphs.
+---@param line string|nil
+---@return boolean
+local function line_has_margin(line)
+  if not line then
+    return false
+  end
+  local run = parser._scan_margin(line)
+  return run:find("┌", 1, true) ~= nil
+    or run:find("└", 1, true) ~= nil
+    or run:find("├", 1, true) ~= nil
+    or run:find("┐", 1, true) ~= nil
+    or run:find("┘", 1, true) ~= nil
+    or run:find("┤", 1, true) ~= nil
+    or run:find("┬", 1, true) ~= nil
+    or run:find("┴", 1, true) ~= nil
+    or run:find("┼", 1, true) ~= nil
+    or run:find("─", 1, true) ~= nil
+    or run:find("│", 1, true) ~= nil
+end
+M._line_has_margin = line_has_margin
 
 --- Per-line structure entries for the whole buffer, in file order.
---- Blank lines pass through as empty text with no structure.
+--- Blank lines are nil holes.
 ---@param bufnr integer
----@return table[] entries (nil for blank lines), integer[] blank line indexes? no
+---@return table[] entries
 function M.entries(bufnr)
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
   local res = parser.parse(lines)
@@ -36,7 +63,13 @@ function M.entries(bufnr)
       elseif parent_role == "trunk" then
         role = "support"
       end
-      by_line[n.line_index] = { depth = depth, role = role, tag = n.tag, text = n.text or "" }
+      by_line[n.line_index] = {
+        depth = depth,
+        role = role,
+        tag = n.tag,
+        text = n.text or "",
+        has_margin = line_has_margin(lines[n.line_index]),
+      }
       walk(n.children, depth + 1, role)
     end
   end
@@ -54,10 +87,7 @@ end
 ---@param total integer
 ---@return string
 local function coord_glyph(index, total)
-  if total == 1 then
-    return "┌"
-  end
-  if index == 1 then
+  if total <= 1 or index == 1 then
     return "┌"
   end
   if index == total then
@@ -84,41 +114,255 @@ local function support_glyph(index, total, below)
   return "├"
 end
 
---- Junction glyph for a trunk line: ┬ when its supports are below, ┴ above.
----@param below boolean
+--- Junction glyph for a trunk line:
+---   ┬ supports below only
+---   ┴ supports above only
+---   ┤ supports both above and below
+---@param has_above boolean
+---@param has_below boolean
 ---@return string
-local function trunk_glyph(below)
-  return below and "┬" or "┴"
+local function trunk_glyph(has_above, has_below)
+  if has_above and has_below then
+    return "┤"
+  end
+  if has_above then
+    return "┴"
+  end
+  return "┬"
+end
+
+--- Recompute junction glyphs and vertical pass-through bars over [first_idx, last_idx].
+---@param entries table[]
+---@param first_idx integer
+---@param last_idx integer
+local function recompute_glyphs(entries, first_idx, last_idx)
+  for idx = first_idx, last_idx do
+    if entries[idx] then
+      entries[idx].bars = nil
+    end
+  end
+
+  local coord_run = {}
+  local function flush_coord()
+    local total = #coord_run
+    for pos, i in ipairs(coord_run) do
+      if entries[i] then
+        entries[i].glyph = coord_glyph(pos, total)
+      end
+    end
+    coord_run = {}
+  end
+
+  local support_run = {}
+  local function flush_support()
+    local total = #support_run
+    if total == 0 then
+      return
+    end
+    local s_first = support_run[1]
+    local s_last = support_run[total]
+    local s_depth = entries[s_first] and entries[s_first].depth or 0
+    -- Orient toward the nearest trunk at shallower depth (preferring one above).
+    local below = false
+    for j = s_first - 1, first_idx, -1 do
+      local e = entries[j]
+      if not e or e.depth < s_depth - 1 then
+        break
+      end
+      if e.role == "trunk" and e.depth < s_depth then
+        below = true
+        break
+      end
+    end
+    if not below then
+      local above_found = false
+      for j = s_last + 1, last_idx do
+        local e = entries[j]
+        if not e or e.depth < s_depth - 1 then
+          break
+        end
+        if e.role == "trunk" and e.depth < s_depth then
+          above_found = true
+          break
+        end
+      end
+      below = not above_found
+    end
+    for pos, i in ipairs(support_run) do
+      if entries[i] then
+        entries[i].glyph = support_glyph(pos, total, below)
+      end
+    end
+    support_run = {}
+  end
+
+  for idx = first_idx, last_idx do
+    local e = entries[idx]
+    local active = e and (e.has_margin or nil)
+    if e and e.role == "coord" and e.has_margin then
+      coord_run[#coord_run + 1] = idx
+    else
+      flush_coord()
+    end
+    if e and e.role == "support" and e.has_margin then
+      support_run[#support_run + 1] = idx
+    else
+      flush_support()
+    end
+    if not active then
+      flush_coord()
+      flush_support()
+    end
+  end
+  flush_coord()
+  flush_support()
+
+  -- Trunk junctions: look both above and below for supports at deeper depth.
+  for idx = first_idx, last_idx do
+    local e = entries[idx]
+    if e and e.role == "trunk" then
+      local has_above, has_below = false, false
+      for j = idx - 1, first_idx, -1 do
+        local p = entries[j]
+        if not p or p.depth <= e.depth then
+          break
+        end
+        if p.role == "support" then
+          has_above = true
+          break
+        end
+      end
+      for j = idx + 1, last_idx do
+        local n = entries[j]
+        if not n or n.depth <= e.depth then
+          break
+        end
+        if n.role == "support" then
+          has_below = true
+          break
+        end
+      end
+      e.glyph = trunk_glyph(has_above, has_below)
+    end
+  end
+
+  -- Pass-through vertical bars (│): for each depth column that appears on
+  -- two lines i < j with no shallower-or-equal sibling breaking it, mark
+  -- intermediate deeper lines with a continuator at that column.
+  local last_seen = {}
+  for idx = first_idx, last_idx do
+    local e = entries[idx]
+    if e then
+      local col = e.depth + ((e.role == "trunk") and 1 or 0)
+      local prev = last_seen[e.depth]
+      if prev and idx - prev > 1 then
+        local all_deeper = true
+        for k = prev + 1, idx - 1 do
+          local mid = entries[k]
+          if not mid or mid.depth <= e.depth then
+            all_deeper = false
+            break
+          end
+        end
+        if all_deeper then
+          for k = prev + 1, idx - 1 do
+            local mid = entries[k]
+            if mid then
+              mid.bars = mid.bars or {}
+              mid.bars[#mid.bars + 1] = col
+            end
+          end
+        end
+      end
+      last_seen[e.depth] = idx
+      -- Clear any deeper active spans when returning to a shallower depth.
+      for d in pairs(last_seen) do
+        if d > e.depth then
+          last_seen[d] = nil
+        end
+      end
+    else
+      last_seen = {}
+    end
+  end
+end
+
+--- Re-emit entries that either belong to `emit_set` or already carry a margin
+--- glyph, keeping every emitted line aligned to a single text column.
+---@param bufnr integer
+---@param entries table[]
+---@param total_lines integer
+---@param emit_set table<integer, boolean>
+local function emit_buffer(bufnr, entries, total_lines, emit_set)
+  local active = {}
+  for i = 1, total_lines do
+    if emit_set[i] and entries[i] then
+      entries[i].has_margin = true
+      active[#active + 1] = entries[i]
+    end
+  end
+  local target = writer.target(active)
+  local out = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  for i = 1, total_lines do
+    if emit_set[i] and entries[i] then
+      out[i] = writer.layout_line(entries[i], target)
+    end
+  end
+  vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, out)
+end
+
+--- Find the contiguous run of margined lines containing [first, last], so
+--- edits inside a diagram keep neighboring diagram lines aligned too.
+---@param entries table[]
+---@param total_lines integer
+---@param first integer
+---@param last integer
+---@return integer run_first, integer run_last
+local function margin_block_bounds(entries, total_lines, first, last)
+  local rf, rl = first, last
+  while rf > 1 and entries[rf - 1] and entries[rf - 1].has_margin do
+    rf = rf - 1
+  end
+  while rl < total_lines and entries[rl + 1] and entries[rl + 1].has_margin do
+    rl = rl + 1
+  end
+  return rf, rl
 end
 
 --- Apply a grouping mode to rows [first, last] (1-based inclusive) of `bufnr`.
 ---@param bufnr integer
 ---@param first integer
 ---@param last integer
----@param mode "equal"|"head-first"|"head-last"|"ungroup"
+---@param mode "equal"|"head-first"|"head-last"|"ungroup"|"swap"|"refresh"
 ---@return boolean ok
---- Aligned text column for the whole buffer.
----@param entries table[]
----@return integer
-local function writer_target(entries)
-  local max_end = 0
-  for _, e in pairs(entries) do
-    if e then
-      local v = e.depth + ((e.role == "trunk") and 1 or 0)
-      local me = e.tag and (v + #e.tag + 2) or (v + 1)
-      if me > max_end then
-        max_end = me
-      end
-    end
-  end
-  return max_end + 2
-end
-
 function M.apply(bufnr, first, last, mode)
   local entries = M.entries(bufnr)
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  local total = #lines
 
-  -- structural depths/roles for the selection under the mode
+  if mode == "refresh" then
+    -- Repair and re-emit every margined line (or all lines if none yet).
+    local any_margin = false
+    for i = 1, total do
+      if entries[i] and entries[i].has_margin then
+        any_margin = true
+        break
+      end
+    end
+    local emit_set = {}
+    for i = 1, total do
+      if entries[i] and (not any_margin or entries[i].has_margin) then
+        emit_set[i] = true
+      end
+    end
+    if not next(emit_set) then
+      return false
+    end
+    recompute_glyphs(entries, 1, total)
+    emit_buffer(bufnr, entries, total, emit_set)
+    return true
+  end
+
   local sel = {}
   for i = first, last do
     sel[#sel + 1] = i
@@ -139,6 +383,7 @@ function M.apply(bufnr, first, last, mode)
       if entries[i] then
         entries[i].depth = min_depth
         entries[i].role = "coord"
+        entries[i].has_margin = true
       end
     end
   elseif mode == "head-first" then
@@ -146,6 +391,7 @@ function M.apply(bufnr, first, last, mode)
       if entries[i] then
         entries[i].depth = (k == 1) and min_depth or (min_depth + 1)
         entries[i].role = (k == 1) and "trunk" or "support"
+        entries[i].has_margin = true
       end
     end
   elseif mode == "head-last" then
@@ -153,6 +399,7 @@ function M.apply(bufnr, first, last, mode)
       if entries[i] then
         entries[i].depth = (k == #sel) and min_depth or (min_depth + 1)
         entries[i].role = (k == #sel) and "trunk" or "support"
+        entries[i].has_margin = true
       end
     end
   elseif mode == "ungroup" then
@@ -160,89 +407,119 @@ function M.apply(bufnr, first, last, mode)
       if entries[i] then
         entries[i].depth = math.max(0, entries[i].depth - 1)
         entries[i].role = "coord"
+        entries[i].has_margin = true
       end
     end
-  end
-
-  -- junction glyphs within the selection: coord groups by position; support by
-  -- position+direction; trunk by support direction
-  local coord_run, coord_total = {}, 0
-  local function flush_coord()
-    for idx, i in ipairs(coord_run) do
-      if entries[i] then
-        entries[i].glyph = coord_glyph(idx, coord_total)
-      end
-    end
-    coord_run, coord_total = {}, 0
-  end
-  local support_run, support_total = {}, 0
-  local function flush_support()
-    if #support_run == 0 then
-      return
-    end
-    -- support glyphs orient toward their trunk: runs after a trunk sit below
-    -- it, runs before it sit above
-    local below = false
-    for j = 1, support_run[1] - 1 do
-      local e = entries[j]
-      if e and e.role == "trunk" then
-        below = true
-        break
-      end
-    end
-    for i2, i in ipairs(support_run) do
-      if entries[i] then
-        entries[i].glyph = support_glyph(i2, support_total, below)
-      end
-    end
-    support_run, support_total = {}, 0
-  end
-  local function scan_runs(first_idx, last_idx)
-    coord_run, coord_total = {}, 0
-    support_run, support_total = {}, 0
-    for idx = first_idx, last_idx do
-      local e = entries[idx]
-      if e and e.role == "coord" then
-        coord_run[#coord_run + 1] = idx
-        coord_total = #coord_run
-      else
-        flush_coord()
-      end
-      if e and e.role == "support" then
-        support_run[#support_run + 1] = idx
-        support_total = #support_run
-      else
-        flush_support()
-      end
-    end
-    flush_coord()
-    flush_support()
-  end
-  if mode == "swap" then
-    -- exchange head/support roles between the selection's end lines
+  elseif mode == "swap" then
+    -- Exchange head/support roles AND depths between the selection's end lines
+    -- so head-first <-> head-last is perfectly symmetric.
     local a, b = entries[sel[1]], entries[sel[#sel]]
     if a and b then
       a.role, b.role = b.role, a.role
-    end
-  end
-  scan_runs(mode == "refresh" and 1 or sel[1], mode == "refresh" and #lines or sel[#sel])
-  for idx, e in pairs(entries) do
-    if e and e.role == "trunk" then
-      -- trunk junction points toward its supports: ┬ below, ┴ above
-      local nxt = entries[idx + 1]
-      e.glyph = trunk_glyph(nxt ~= nil and nxt.role == "support" or false)
+      a.depth, b.depth = b.depth, a.depth
+      a.has_margin, b.has_margin = true, true
     end
   end
 
-  -- re-emit only the selection; other lines keep their existing margins
-  local out = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-  local target = writer_target(entries)
-  for _, idx in ipairs(sel) do
-    if entries[idx] then
-      out[idx] = writer.layout_line(entries[idx], target)
+  local rf, rl = margin_block_bounds(entries, total, sel[1], sel[#sel])
+  recompute_glyphs(entries, rf, rl)
+
+  local emit_set = {}
+  for i = rf, rl do
+    if entries[i] then
+      emit_set[i] = true
     end
   end
-  vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, out)
+  emit_buffer(bufnr, entries, total, emit_set)
+  return true
+end
+
+--- Apply a taxonomy relationship tag to [first, last] using its attach rule:
+---   "root"              -> coord group at depth 0, tag on first line
+---   "sibling"           -> coord group at min_depth, tag on first line
+---   "child-of-previous" -> head-first subordination, tag on support span
+---                          (or on the single line when first == last)
+---@param bufnr integer
+---@param first integer
+---@param last integer
+---@param tag string
+---@return boolean ok
+function M.apply_relation(bufnr, first, last, tag)
+  taxonomy.ensure()
+  local rel = taxonomy.find_relationship(tag)
+  local attach = taxonomy.attach_for(rel)
+  local entries = M.entries(bufnr)
+  local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  local total = #lines
+
+  local min_depth = math.huge
+  for i = first, last do
+    if entries[i] and entries[i].depth < min_depth then
+      min_depth = entries[i].depth
+    end
+  end
+  if min_depth == math.huge then
+    return false
+  end
+
+  for i = first, last do
+    if entries[i] then
+      entries[i].has_margin = true
+    end
+  end
+  if attach == "root" then
+    for i = first, last do
+      if entries[i] then
+        entries[i].depth = 0
+        entries[i].role = "coord"
+      end
+    end
+    if entries[first] then
+      entries[first].tag = tag
+    end
+  elseif attach == "sibling" then
+    for i = first, last do
+      if entries[i] then
+        entries[i].depth = min_depth
+        entries[i].role = "coord"
+      end
+    end
+    if entries[first] then
+      entries[first].tag = tag
+    end
+  else
+    -- child-of-previous (subordinate): head on first line, support below.
+    if first == last then
+      if entries[first] then
+        entries[first].tag = tag
+      end
+    else
+      for i = first, last do
+        if entries[i] then
+          if i == first then
+            entries[i].depth = min_depth
+            entries[i].role = "trunk"
+          else
+            entries[i].depth = min_depth + 1
+            entries[i].role = "support"
+          end
+        end
+      end
+      if entries[first + 1] then
+        entries[first + 1].tag = tag
+      end
+    end
+  end
+
+  local rf, rl = margin_block_bounds(entries, total, first, last)
+  recompute_glyphs(entries, rf, rl)
+  local emit_set = {}
+  for i = rf, rl do
+    if entries[i] then
+      emit_set[i] = true
+    end
+  end
+  emit_buffer(bufnr, entries, total, emit_set)
   return true
 end
 
@@ -266,10 +543,25 @@ function M.selection_range()
   return row, row
 end
 
+--- Entry point shared by :SSGroup and the configured group keymap.
+function M.open_for_selection()
+  local first, last = M.selection_range()
+  if first == last then
+    M.flow_start(0, first)
+  else
+    M.dialog_open(0, first, last)
+  end
+end
+
+--- Entry point shared by :SSUngroup and the configured ungroup keymap.
+function M.ungroup_current()
+  local first, last = M.selection_range()
+  M.apply(0, first, last, "ungroup")
+end
+
 -- ── single-line grow-flow (j/k) ───────────────────────────────────────
 -- :SSGroup on one line enters a flow: j grows the group with the following
--- line, k with the previous; <CR> confirms, <Esc> restores the pre-flow
--- buffer. Each keypress re-emits the group margins live.
+-- line, k shrinks it; <CR> confirms, <Esc> restores the pre-flow buffer.
 
 ---@type { bufnr: integer, snapshot: string[], first: integer, last: integer }|nil
 local flow = nil
@@ -310,7 +602,7 @@ function M.flow_start(bufnr, row)
   )
 end
 
---- Grow or shrink the flowing group (dir 1 = include next line, -1 = previous).
+--- Grow or shrink the flowing group (dir 1 = include next line, -1 = shrink).
 ---@param dir integer
 function M.flow_extend(dir)
   if not flow then
@@ -328,7 +620,6 @@ function M.flow_extend(dir)
   flow.last = next_last
   M.apply(flow.bufnr, flow.first, flow.last, "equal")
   if next_last < prev_last then
-    -- shrunk-away lines revert to their pre-flow state
     local lines = vim.api.nvim_buf_get_lines(flow.bufnr, 0, -1, false)
     for idx = next_last + 1, prev_last do
       if flow.snapshot[idx] ~= nil then
@@ -364,28 +655,81 @@ function M.flow_active()
 end
 
 -- ── float group dialog ─────────────────────────────────────────────────
--- :SSGroupDialog opens a float listing the selection with live margins;
--- per-line prominence adjusts in-dialog (h/l), j/k moves the cursor line,
--- <CR> writes back, <Esc>/q cancels, g graduates the current line to the
--- label dialog (relationship picker).
+-- :SSGroup on a range opens a float listing the selection with live margins;
+-- h/l demotes/promotes prominence (recomputing roles + glyphs live),
+-- j/k moves the visible cursor line, g graduates to the label picker
+-- (updating the dialog entry in place), <CR> writes back to the source
+-- buffer (aligned across the block), <Esc>/q cancels.
 
 ---@type { src: integer, first: integer, last: integer, entries: table[], buf: integer, win: integer, cur: integer }|nil
 local dlg = nil
 
---- Render the dialog buffer from dlg.entries (selection rows only).
+--- Recompute roles (trunk vs support vs coord) for the dialog's selection
+--- based on each line's current depth relative to the selection minimum.
+local function dialog_recompute()
+  if not dlg then
+    return
+  end
+  local min_depth = math.huge
+  local max_depth = -1
+  for idx = dlg.first, dlg.last do
+    local e = dlg.entries[idx]
+    if e then
+      if e.depth < min_depth then
+        min_depth = e.depth
+      end
+      if e.depth > max_depth then
+        max_depth = e.depth
+      end
+    end
+  end
+  if min_depth == math.huge then
+    return
+  end
+  local all_equal = (min_depth == max_depth)
+  for idx = dlg.first, dlg.last do
+    local e = dlg.entries[idx]
+    if e then
+      e.has_margin = true
+      if all_equal then
+        e.role = "coord"
+      elseif e.depth == min_depth then
+        e.role = "trunk"
+      else
+        e.role = "support"
+      end
+    end
+  end
+  recompute_glyphs(dlg.entries, dlg.first, dlg.last)
+end
+
+--- Render the dialog buffer from dlg.entries (selection rows only) and sync
+--- the visible cursor line to dlg.cur.
 local function dialog_render()
   if not dlg then
     return
   end
+  dialog_recompute()
+  local active = {}
+  for idx = dlg.first, dlg.last do
+    if dlg.entries[idx] then
+      active[#active + 1] = dlg.entries[idx]
+    end
+  end
+  local target = writer.target(active)
   local lines = {}
   for idx = dlg.first, dlg.last do
     local e = dlg.entries[idx]
-    lines[#lines + 1] = e and writer.layout_line(e, writer_target(dlg.entries)) or ""
+    lines[#lines + 1] = e and writer.layout_line(e, target) or ""
   end
   local buf = dlg.buf
   vim.bo[buf].modifiable = true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].modifiable = false
+  if dlg.win and vim.api.nvim_win_is_valid(dlg.win) then
+    local row = math.max(1, math.min(#lines, dlg.cur - dlg.first + 1))
+    pcall(vim.api.nvim_win_set_cursor, dlg.win, { row, 0 })
+  end
 end
 
 --- Open the group dialog over rows [first, last] of `src_buf`.
@@ -397,27 +741,6 @@ function M.dialog_open(src_buf, first, last)
     M.dialog_cancel()
   end
   local entries = M.entries(src_buf)
-  -- coord corners for the selection so the dialog shows the group shape
-  local run, total = {}, 0
-  for idx = first, last do
-    local e = entries[idx]
-    if e and e.role == "coord" then
-      run[#run + 1] = idx
-      total = #run
-    else
-      for i2, r2 in ipairs(run) do
-        if entries[r2] then
-          entries[r2].glyph = coord_glyph(i2, total)
-        end
-      end
-      run, total = {}, 0
-    end
-  end
-  for i2, r2 in ipairs(run) do
-    if entries[r2] then
-      entries[r2].glyph = coord_glyph(i2, total)
-    end
-  end
   dlg = {
     src = src_buf,
     first = first,
@@ -440,34 +763,35 @@ function M.dialog_open(src_buf, first, last)
     height = height,
     style = "minimal",
     border = "rounded",
-    title = " discourse group ",
+    title = " discourse group (h/l depth, g label, <CR> apply, q cancel) ",
   })
+  vim.wo[dlg.win].cursorline = true
   dialog_render()
 
   local opt = { buffer = dlg.buf, nowait = true }
   vim.keymap.set("n", "j", function() M.dialog_move(1) end, opt)
   vim.keymap.set("n", "k", function() M.dialog_move(-1) end, opt)
-  vim.keymap.set("n", "l", function() M.dialog_promote() end, opt)
-  vim.keymap.set("n", "h", function() M.dialog_demote() end, opt)
+  vim.keymap.set("n", "l", function() M.dialog_demote() end, opt)
+  vim.keymap.set("n", "h", function() M.dialog_promote() end, opt)
   vim.keymap.set("n", "<CR>", function() M.dialog_confirm() end, opt)
   vim.keymap.set("n", "<Esc>", function() M.dialog_cancel() end, opt)
   vim.keymap.set("n", "q", function() M.dialog_cancel() end, opt)
-  vim.keymap.set("n", "g", function()
-    local picker = require("discourse.ss.picker")
-    picker.pick({ first_row = dlg.cur, last_row = dlg.cur })
-  end, opt)
+  vim.keymap.set("n", "g", function() M.dialog_graduate() end, opt)
 end
 
---- Move the dialog cursor line (dir 1/-1).
+--- Move the dialog cursor line (dir 1/-1) and keep the window cursor synced.
 ---@param dir integer
 function M.dialog_move(dir)
   if not dlg then
     return
   end
   dlg.cur = math.max(dlg.first, math.min(dlg.last, dlg.cur + dir))
+  if dlg.win and vim.api.nvim_win_is_valid(dlg.win) then
+    pcall(vim.api.nvim_win_set_cursor, dlg.win, { dlg.cur - dlg.first + 1, 0 })
+  end
 end
 
---- Raise the cursor line's depth one level (promote).
+--- Raise the cursor line's prominence (decrease depth toward 0).
 function M.dialog_promote()
   if not dlg then
     return
@@ -479,7 +803,7 @@ function M.dialog_promote()
   end
 end
 
---- Lower the cursor line's depth one level (demote).
+--- Lower the cursor line's prominence (increase depth).
 function M.dialog_demote()
   if not dlg then
     return
@@ -491,17 +815,42 @@ function M.dialog_demote()
   end
 end
 
---- Write the dialog state back to the source buffer and close.
+--- Graduate from the group dialog to the relationship picker, updating the
+--- current dialog line's tag in place (source buffer untouched until <CR>).
+function M.dialog_graduate()
+  if not dlg then
+    return
+  end
+  local picker = require("discourse.ss.picker")
+  local target_cur = dlg.cur
+  picker.select_relation(function(tag)
+    if dlg and dlg.entries[target_cur] then
+      dlg.entries[target_cur].tag = tag
+      dialog_render()
+    end
+  end)
+end
+
+--- Write the dialog state back to the source buffer (aligned across the
+--- containing margin block) and close.
 function M.dialog_confirm()
   if not dlg then
     return
   end
-  local lines = {}
-  for idx = dlg.first, dlg.last do
-    local e = dlg.entries[idx]
-    lines[#lines + 1] = e and writer.layout_line(e, writer_target(dlg.entries)) or ""
+  dialog_recompute()
+  local src = dlg.src
+  local first, last = dlg.first, dlg.last
+  local entries = dlg.entries
+  local total = vim.api.nvim_buf_line_count(src)
+  local rf, rl = margin_block_bounds(entries, total, first, last)
+  recompute_glyphs(entries, rf, rl)
+  local emit_set = {}
+  for i = rf, rl do
+    if entries[i] then
+      emit_set[i] = true
+    end
   end
-  vim.api.nvim_buf_set_lines(dlg.src, dlg.first - 1, dlg.last, false, lines)
+  emit_buffer(src, entries, total, emit_set)
   M.dialog_close()
 end
 

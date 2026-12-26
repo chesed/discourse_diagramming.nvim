@@ -41,13 +41,8 @@ vim.api.nvim_create_user_command("SSPickRelation", function(cmd)
   require("discourse.ss.picker").pick(cmd)
 end, { desc = "Open the relationship picker", range = true })
 
-vim.api.nvim_create_user_command("SSGroup", function(cmd)
-  local first, last = require("discourse.ss.group").selection_range()
-  if first == last then
-    require("discourse.ss.group").flow_start(0, first)
-  else
-    require("discourse.ss.group").dialog_open(0, first, last)
-  end
+vim.api.nvim_create_user_command("SSGroup", function()
+  require("discourse.ss.group").open_for_selection()
 end, { desc = "Group the selection (single line: j/k flow; range: group dialog)", range = true })
 
 vim.api.nvim_create_user_command("SSSubHeadFirst", function()

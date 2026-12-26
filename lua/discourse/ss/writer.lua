@@ -20,6 +20,7 @@ local M = {}
 ---@field role "coord"|"trunk"|"support"
 ---@field glyph string|nil junction glyph at column V (nil = no junction)
 ---@field tag string|nil label token, without brackets
+---@field bars integer[]|nil 0-based columns where outer vertical bars pass through
 ---@field text string proposition text
 
 --- Last margin column used by an entry before dash fill (drives alignment).
@@ -28,9 +29,26 @@ local M = {}
 local function margin_end(entry)
   local v = entry.depth + ((entry.role == "trunk") and 1 or 0)
   if entry.tag then
-    return v + #entry.tag + 2 -- "[..]" occupies v+1 .. v+#tag+2
+    return v + #entry.tag + 3 -- junction at v; "[..]" occupies v+1 .. v+#tag+2
   end
   return v + 1 -- junction at v; fill starts at v+1
+end
+M.margin_end = margin_end
+
+--- Compute the aligned 0-based proposition text column for a set of entries.
+---@param entries table[] list (may contain nil holes for blank lines)
+---@return integer
+function M.target(entries)
+  local max_end = 0
+  for _, e in pairs(entries) do
+    if e then
+      local me = margin_end(e)
+      if me > max_end then
+        max_end = me
+      end
+    end
+  end
+  return max_end + 2
 end
 
 --- Layout one line: margin columns 0..target-1 plus text.
@@ -60,6 +78,14 @@ function M.layout_line(entry, target)
       chars[c + 1] = "─"
     end
   end
+  -- Pass-through vertical continuators (never overwrite trunk/junction/tag).
+  if entry.bars then
+    for _, col in ipairs(entry.bars) do
+      if col >= 0 and col < target - 1 and chars[col + 1] == " " then
+        chars[col + 1] = "│"
+      end
+    end
+  end
   -- column target-1 stays a space: the single gap before text
   return table.concat(chars) .. (entry.text or "")
 end
@@ -68,14 +94,7 @@ end
 ---@param entries discourse.ss.MarginEntry[]
 ---@return string[]
 function M.relayout(entries)
-  local max_end = 0
-  for _, e in ipairs(entries) do
-    local me = margin_end(e)
-    if me > max_end then
-      max_end = me
-    end
-  end
-  local target = max_end + 2
+  local target = M.target(entries)
   local out = {}
   for _, e in ipairs(entries) do
     out[#out + 1] = M.layout_line(e, target)

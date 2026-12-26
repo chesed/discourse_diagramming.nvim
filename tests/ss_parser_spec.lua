@@ -345,6 +345,15 @@ res = parser.parse({ "─[ACT]┬─ alpha", "      └─[mn]─ beta" })
 check("htree: margin labels become node tags",
   res.roots[1].tag == "ACT" and res.roots[1].children[1]
   and res.roots[1].children[1].tag == "mn")
+res = parser.parse({
+  "─┬─ The Lord is not slow to fulfill his promise",
+  "[Restatement]  └─ as some count slowness,",
+})
+check("htree: leading [TAG] before margin glyph parses as margin tag",
+  res.roots[1].children[1] ~= nil
+  and res.roots[1].children[1].tag == "Restatement"
+  and res.roots[1].children[1].text == "as some count slowness,",
+  vim.inspect(res.roots))
 
 -- ── summary ──────────────────────────────────────────────────────────
 print(("ss_parser_spec: %d passed, %d failed"):format(passes, failures))

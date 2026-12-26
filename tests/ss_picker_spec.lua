@@ -32,6 +32,15 @@ check("apply: replacement keeps tight spacing",
   picker.apply_to_line("  [Ground]foo", "Series") == "  [Series]foo")
 check("apply: only the first bracket pair is touched",
   picker.apply_to_line("[Ground] see [Means] note", "Series") == "[Series] see [Means] note")
+check("apply: margin line gets tag after junction, never before glyph",
+  picker.apply_to_line("└─ as some count slowness,", "Restatement") == "└[Restatement]─ as some count slowness,",
+  picker.apply_to_line("└─ as some count slowness,", "Restatement"))
+check("apply: margin line replaces existing tag in place",
+  picker.apply_to_line("└[Old]─ beta", "New") == "└[New]─ beta",
+  picker.apply_to_line("└[Old]─ beta", "New"))
+check("apply: legacy tag before margin glyph is replaced cleanly",
+  picker.apply_to_line("[Old] └─ beta", "New") == "[New] └─ beta",
+  picker.apply_to_line("[Old] └─ beta", "New"))
 
 -- ── text_column (pure) ───────────────────────────────────────────────
 check("text_column: indent + tag + '] '", picker.text_column("    foo", "Ground") == 4 + 6 + 3)
@@ -101,6 +110,21 @@ check("apply_range: all rows tagged", (function()
 end)(), vim.inspect(vim.api.nvim_buf_get_lines(buf, 0, -1, false)))
 picker.apply_range(buf, 2, 2, "Ground")
 check("apply_range: single-row range", vim.api.nvim_buf_get_lines(buf, 1, 2, false)[1] == "   [Ground] second")
+
+local mbuf = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_lines(mbuf, 0, -1, false, { "─┬─ alpha", " └─ beta" })
+picker.apply_range(mbuf, 2, 2, "Restatement")
+local mlines = vim.api.nvim_buf_get_lines(mbuf, 0, -1, false)
+local function tcol(l, s)
+  local b = l:find(s, 1, true)
+  return b and (vim.str_utfindex(l, b) - 1) or -1
+end
+check("apply_range: margin group keeps text aligned after tagging",
+  not mlines[2]:match("^%[")
+  and mlines[2]:match("%[Restatement%]") ~= nil
+  and tcol(mlines[1], "alpha") == tcol(mlines[2], "beta"),
+  vim.inspect(mlines))
+vim.api.nvim_buf_delete(mbuf, { force = true })
 
 -- ── in_ss_buffer gate ────────────────────────────────────────────────
 check("gate: unnamed scratch buffer is not an ss container", picker.in_ss_buffer() == false)
